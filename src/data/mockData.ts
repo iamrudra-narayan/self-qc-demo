@@ -791,6 +791,5 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   lockoutMinutes: 15,
   adminNotificationMode: 'INSTANT',
   timezone: 'Asia/Kolkata',
-  fileRetentionDays: 30,
-  reportRetentionMonths: 12,
+  reportRetentionDays: 30,
 };

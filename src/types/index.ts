@@ -225,8 +225,7 @@ export interface PlatformSettings {
   lockoutMinutes: number;
   adminNotificationMode: 'INSTANT' | 'DAILY_SUMMARY';
   timezone: string;
-  fileRetentionDays: number;
-  reportRetentionMonths: number;
+  reportRetentionDays: number;
 }
 
 export interface SimulatedEmail {

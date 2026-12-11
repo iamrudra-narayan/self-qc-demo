@@ -53,7 +53,7 @@ export const SignUpPage: React.FC = () => {
 
   return (
     <div>
-      <h1 className="text-[24px] font-semibold tracking-tight text-ink">Request access</h1>
+      <h1 className="text-[24px] font-semibold tracking-tight text-ink">Sign up</h1>
       <p className="mt-1.5 text-[14px] text-ink-3">
         Use your work email. Personal email providers are not accepted.
       </p>
@@ -167,18 +167,18 @@ export const SignUpPage: React.FC = () => {
               className="mt-0.5 h-4 w-4 rounded border-line-strong accent-accent"
             />
             <span>
-              I accept the terms of use. Uploaded PDF files are kept for 30 days and reports for 12 months.
+              I accept the terms of use. Uploaded PDF drawings are not stored after processing — only the generated QC report is retained (30 days by default).
             </span>
           </label>
         </div>
 
         <button type="submit" className={`${cls.btnPrimary} h-10 w-full text-[14px]`}>
-          Continue
+          Sign up
         </button>
       </form>
 
       <p className="mt-8 border-t border-line pt-6 text-center text-[13px] text-ink-3">
-        Already approved?{' '}
+        Already have an account?{' '}
         <Link to="/auth/signin" className="font-medium text-accent hover:underline">
           Sign in
         </Link>

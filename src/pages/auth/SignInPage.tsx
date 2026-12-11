@@ -195,7 +195,7 @@ export const SignInPage: React.FC = () => {
       <p className="mt-8 border-t border-line pt-6 text-center text-[13px] text-ink-3">
         New to the portal?{' '}
         <Link to="/auth/signup" className="font-medium text-accent hover:underline">
-          Request access
+          Sign up
         </Link>
       </p>
     </div>

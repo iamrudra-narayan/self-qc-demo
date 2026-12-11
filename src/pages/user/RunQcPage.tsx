@@ -669,7 +669,7 @@ export const RunQcPage: React.FC<RunQcPageProps> = ({ projectId, embedded = fals
               />
             </dl>
             <div className="border-t border-line px-5 py-3.5 text-[12px] leading-5 text-ink-3">
-              Results are flagged for manual review when confidence is below the platform threshold.
+              Uploaded PDFs are not stored after processing — only the generated QC report is retained. Results below the confidence threshold are flagged for manual review.
             </div>
           </section>
         </aside>

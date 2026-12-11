@@ -94,7 +94,7 @@ export const LandingPage: React.FC = () => (
             to="/auth/signup"
             className="rounded-md bg-accent px-3.5 py-2 text-[13px] font-medium text-white shadow-sm hover:bg-accent-hover"
           >
-            Request access
+            Sign up
           </Link>
         </nav>
       </div>
@@ -107,15 +107,15 @@ export const LandingPage: React.FC = () => (
           Check engineering drawings against your own QC checklist.
         </h1>
         <p className="mt-5 max-w-xl text-[16px] leading-7 text-ink-3">
-          Request access with your work email. Once your administrator approves the request, upload PDF drawings,
-          run the checks and download a report for each file.
+          Sign up with your work email and activate your account via the verification link. Upload PDF drawings,
+          run the checks and download a report for each run.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Link
             to="/auth/signup"
             className="inline-flex h-11 items-center gap-2 rounded-md bg-accent px-5 text-[14px] font-medium text-white shadow-sm hover:bg-accent-hover"
           >
-            Request access <ArrowRight className="h-4 w-4" />
+            Sign up <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             to="/auth/signin"
@@ -133,13 +133,13 @@ export const LandingPage: React.FC = () => (
 
     <section className="border-t border-line bg-canvas/50">
       <div className="mx-auto max-w-[1200px] px-6 py-16">
-        <h2 className="text-[20px] font-semibold tracking-tight text-ink">How access works</h2>
+        <h2 className="text-[20px] font-semibold tracking-tight text-ink">How it works</h2>
         <div className="mt-8 grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4">
           {[
-            { t: 'Request access', d: 'Sign up with your work email and a password.' },
-            { t: 'Confirm your email', d: 'Open the link in your inbox. It is valid for 24 hours.' },
-            { t: 'Wait for approval', d: 'An administrator reviews and approves your request.' },
-            { t: 'Run QC', d: 'Choose a checklist, add PDF drawings and review the results.' },
+            { t: 'Sign up', d: 'Create an account with your work email and a password.' },
+            { t: 'Verify & activate', d: 'Open the activation link in your inbox (valid for 24 hours).' },
+            { t: 'Open a project', d: 'Pick a standard or domain project and choose your checklist.' },
+            { t: 'Run QC', d: 'Upload PDF drawings and download your generated QC report.' },
           ].map((s, i) => (
             <div key={s.t} className="bg-white p-6">
               <div className="font-mono text-[12px] text-accent">0{i + 1}</div>

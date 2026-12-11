@@ -703,8 +703,14 @@ const QUALITY_FIELDS: NumericSpec[] = [
 ];
 
 const RETENTION_FIELDS: NumericSpec[] = [
-  { key: 'fileRetentionDays', label: 'Uploaded file retention', hint: 'PDFs are deleted after this period.', unit: 'days', min: 1, max: 365 },
-  { key: 'reportRetentionMonths', label: 'Report retention', hint: 'Generated inspection reports are kept for this period.', unit: 'months', min: 1, max: 120 },
+  {
+    key: 'reportRetentionDays',
+    label: 'QC report retention',
+    hint: 'Generated QC reports are kept for this period (default 30 days). Uploaded PDFs are not stored.',
+    unit: 'days',
+    min: 1,
+    max: 365,
+  },
 ];
 
 const PlatformTab: React.FC = () => {
