@@ -25,36 +25,12 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Environment files (may contain secrets)
+# Environment files
 .env
 .env.*
 !.env.example
-
-# Python backend
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
 
 # Test & coverage
 coverage/
 *.lcov
 .nyc_output/
-
-# OS files
-.DS_Store
-Thumbs.db
-Desktop.ini
-ehthumbs.db
-
-# Editor / IDE
-.idea/
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-*.swp
-*.swo
-*~
