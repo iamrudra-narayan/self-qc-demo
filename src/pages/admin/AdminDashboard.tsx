@@ -4,7 +4,6 @@ import { ArrowRight } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusPill } from '../../components/ui/StatusPill';
-import { RunRatio } from '../../components/ui/RunRatio';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DateRangeFilter, DEFAULT_DATE_FILTER, matchesDateFilter } from '../../components/ui/DateRangeFilter';
 import { cls } from '../../components/ui/styles';
@@ -14,8 +13,7 @@ export const AdminDashboard: React.FC = () => {
   const { users, qcRuns, domains, platformSettings, currentUser } = useApp();
   const [dateFilter, setDateFilter] = useState(DEFAULT_DATE_FILTER);
 
-  const pending = users.filter((u) => u.status === 'PENDING_APPROVAL');
-  const verifying = users.filter((u) => u.status === 'PENDING_EMAIL');
+  const pending = users.filter((u) => u.status === 'PENDING_EMAIL' || u.status === 'PENDING_APPROVAL');
   const active = users.filter((u) => u.status === 'ACTIVE');
 
   const scopedRuns = useMemo(
@@ -23,12 +21,20 @@ export const AdminDashboard: React.FC = () => {
     [qcRuns, dateFilter]
   );
 
+  const recentSignups = useMemo(
+    () =>
+      users
+        .filter((u) => matchesDateFilter(u.createdAt, dateFilter))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 6),
+    [users, dateFilter]
+  );
+
   const completed = scopedRuns.filter((r) => r.status === 'COMPLETED');
   const failed = scopedRuns.filter((r) => r.status === 'FAILED');
   const checks = completed.reduce((sum, r) => sum + r.summary.total, 0);
   const flagged = completed.reduce((sum, r) => sum + r.summary.flagged, 0);
 
-  const recentRuns = [...scopedRuns].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6);
   const domainRows = domains
     .filter((d) => d.domain !== '*')
     .sort((a, b) => b.userCount - a.userCount)
@@ -39,16 +45,16 @@ export const AdminDashboard: React.FC = () => {
       <PageHeader
         breadcrumb="Overview"
         title="Dashboard"
-        description={`Signed in as ${currentUser.email}. Review access requests, QC activity and domain health.`}
+        description={`Signed in as ${currentUser.email}. Review recent sign-ups, QC activity and domain health.`}
         actions={<DateRangeFilter value={dateFilter} onChange={setDateFilter} />}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Kpi label="Active users" value={active.length} sub={`${users.length} total accounts`} />
         <Kpi
-          label="Awaiting approval"
+          label="Pending activation"
           value={pending.length}
-          sub={`${verifying.length} still verifying email`}
+          sub="Awaiting email link verification"
           tone={pending.length > 0 ? 'text-flag' : undefined}
           to="/admin/users?tab=pending"
         />
@@ -67,40 +73,38 @@ export const AdminDashboard: React.FC = () => {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className={`${cls.card} min-w-0`}>
           <div className={cls.cardHead}>
-            <h2 className={cls.cardTitle}>Recent QC runs</h2>
-            <Link to="/admin/runs" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-              All runs <ArrowRight className="h-3.5 w-3.5" />
+            <h2 className={cls.cardTitle}>Recent signup users</h2>
+            <Link to="/admin/users?tab=all" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
+              All users <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-          {recentRuns.length === 0 ? (
-            <EmptyState title="No runs in this date range" description="Choose another date range or wait for new runs." />
+          {recentSignups.length === 0 ? (
+            <EmptyState title="No sign-ups in this date range" description="Choose another date range to see earlier sign-ups." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="border-b border-line bg-canvas/50">
                   <tr>
-                    <th className={cls.th}>Run</th>
                     <th className={cls.th}>User</th>
-                    <th className={cls.th}>Results</th>
+                    <th className={cls.th}>Company</th>
+                    <th className={cls.th}>Domain</th>
                     <th className={cls.th}>Status</th>
-                    <th className={cls.th}>Started</th>
+                    <th className={cls.th}>Signed up</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {recentRuns.map((r) => (
-                    <tr key={r.id} className="hover:bg-canvas/50">
-                      <td className={`${cls.td} font-mono text-[12px] font-medium text-ink`}>{r.id}</td>
+                  {recentSignups.map((u) => (
+                    <tr key={u.id} className="hover:bg-canvas/50">
                       <td className={cls.td}>
-                        <div className="font-medium text-ink">{r.userName}</div>
-                        <div className="font-mono text-[11px] text-ink-3">{r.userEmail}</div>
+                        <div className="font-medium text-ink">{u.fullName}</div>
+                        <div className="font-mono text-[11px] text-ink-3">{u.email}</div>
                       </td>
+                      <td className={`${cls.td} text-ink-2`}>{u.companyName}</td>
+                      <td className={`${cls.td} font-mono text-[12px]`}>{u.domain}</td>
                       <td className={cls.td}>
-                        {r.status === 'COMPLETED' ? <RunRatio summary={r.summary} /> : <span className="text-ink-4">—</span>}
+                        <StatusPill value={u.status} />
                       </td>
-                      <td className={cls.td}>
-                        <StatusPill value={r.status} />
-                      </td>
-                      <td className={`${cls.td} whitespace-nowrap text-ink-3`}>{formatDateTime(r.createdAt)}</td>
+                      <td className={`${cls.td} whitespace-nowrap text-ink-3`}>{formatDateTime(u.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -112,11 +116,11 @@ export const AdminDashboard: React.FC = () => {
         <div className="space-y-6 self-start">
           <section className={cls.card}>
             <div className={cls.cardHead}>
-              <h2 className={cls.cardTitle}>Awaiting approval</h2>
+              <h2 className={cls.cardTitle}>Pending activation</h2>
               <span className="font-mono text-[12px] text-ink-3">{pending.length}</span>
             </div>
             {pending.length === 0 ? (
-              <EmptyState title="Nothing to approve" description="New verified sign-ups appear here." />
+              <EmptyState title="No pending accounts" description="New sign-ups awaiting activation appear here." />
             ) : (
               <ul className="divide-y divide-line">
                 {pending.slice(0, 4).map((u) => (
@@ -126,7 +130,7 @@ export const AdminDashboard: React.FC = () => {
                       <div className="truncate font-mono text-[11px] text-ink-3">{u.email}</div>
                     </div>
                     <Link to="/admin/users?tab=pending" className="shrink-0 text-[13px] font-medium text-accent hover:underline">
-                      Review
+                      View
                     </Link>
                   </li>
                 ))}

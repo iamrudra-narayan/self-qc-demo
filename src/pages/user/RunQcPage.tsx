@@ -14,7 +14,12 @@ const FOLDER_ATTR = { webkitdirectory: '', directory: '' } as Record<string, str
 
 const STEP_LABELS = ['Checklist', 'Drawings', 'Review'];
 
-export const RunQcPage: React.FC = () => {
+interface RunQcPageProps {
+  projectId?: string;
+  embedded?: boolean;
+}
+
+export const RunQcPage: React.FC<RunQcPageProps> = ({ projectId, embedded = false }) => {
   const { currentUser, checklists, samplePdfs, getEffectivePolicy, createSimulatedQcRun, notify } = useApp();
   const navigate = useNavigate();
 
@@ -23,18 +28,28 @@ export const RunQcPage: React.FC = () => {
     () =>
       checklists.filter(
         (c) =>
-          c.status === 'PUBLISHED' && (c.scope === 'STANDARD' || (c.scope === 'DOMAIN' && c.domain === currentUser.domain))
+          c.status === 'PUBLISHED' &&
+          (!projectId || c.projectId === projectId) &&
+          (c.scope === 'STANDARD' || (c.scope === 'DOMAIN' && c.domain === currentUser.domain))
       ),
-    [checklists, currentUser.domain]
+    [checklists, currentUser.domain, projectId]
   );
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [query, setQuery] = useState('');
   const [checklistId, setChecklistId] = useState<string>(available[0]?.id ?? '');
-  const checklist: Checklist | undefined = available.find((c) => c.id === checklistId);
+  const checklist: Checklist | undefined = available.find((c) => c.id === checklistId) ?? available[0];
   const [itemIds, setItemIds] = useState<string[]>(available[0]?.items.map((i) => i.id) ?? []);
   const [activeSection, setActiveSection] = useState<string>('ALL');
   const [checkQuery, setCheckQuery] = useState('');
+
+  const scopedSamples = useMemo(() => {
+    if (checklist) {
+      const exact = samplePdfs.filter((s) => s.checklistId === checklist.id);
+      if (exact.length > 0) return exact;
+    }
+    return projectId ? samplePdfs.filter((s) => s.projectId === projectId) : samplePdfs;
+  }, [samplePdfs, checklist, projectId]);
   const [files, setFiles] = useState<QcRunFile[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -160,11 +175,13 @@ export const RunQcPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb="Workspace"
-        title="New QC run"
-        description="Choose a checklist, add PDF drawings, then review and run the check."
-      />
+      {!embedded && (
+        <PageHeader
+          breadcrumb="Workspace"
+          title="New QC run"
+          description="Choose a checklist, add PDF drawings, then review and run the check."
+        />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
@@ -238,7 +255,7 @@ export const RunQcPage: React.FC = () => {
                           </div>
                           <p className="mt-1 truncate text-[12px] text-ink-3">{c.description}</p>
                           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-3">
-                            <StatusPill value={c.scope} />
+                            {!embedded && <StatusPill value={c.scope} />}
                             <span className="font-mono">v{c.version}</span>
                             <span>·</span>
                             <span>{c.items.length} checks</span>
@@ -488,11 +505,11 @@ export const RunQcPage: React.FC = () => {
                     <p className="mt-0.5 text-[12px] text-ink-3">Use the library drawings to try the workflow.</p>
                   </div>
                 </div>
-                {samplePdfs.length === 0 ? (
-                  <EmptyState title="No sample drawings available" description="Ask an administrator to add sample drawings." />
+                {scopedSamples.length === 0 ? (
+                  <EmptyState title="No sample drawings for this checklist" description="Upload your own PDF drawings above or ask an administrator to add samples." />
                 ) : (
                   <ul className="divide-y divide-line">
-                    {samplePdfs.map((pdf) => {
+                    {scopedSamples.map((pdf) => {
                       const picked = files.some((f) => f.id === pdf.id);
                       return (
                         <li key={pdf.id}>

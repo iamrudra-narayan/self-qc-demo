@@ -5,6 +5,7 @@ import {
   EmailException,
   ErrorLog,
   PlatformSettings,
+  Project,
   QcRun,
   SamplePdfFile,
   User,
@@ -291,9 +292,44 @@ export const INITIAL_USERS: User[] = [
   },
 ];
 
+export const INITIAL_PROJECTS: Project[] = [
+  {
+    id: 'proj_std_mech',
+    name: 'Mechanical Assembly QC',
+    description: 'Standard ISO 128 quality control workflows for mechanical assembly and machined part drawings.',
+    scope: 'STANDARD',
+    createdBy: 'u_admin_1',
+    createdByEmail: 'admin@technosoft.com',
+    createdAt: '2026-11-10T09:00:00Z',
+    updatedAt: '2026-12-01T14:00:00Z',
+  },
+  {
+    id: 'proj_std_sheet',
+    name: 'Sheet Metal & Fabrication',
+    description: 'Flat pattern, bend table, K-factor, and weld callout verification project.',
+    scope: 'STANDARD',
+    createdBy: 'u_admin_1',
+    createdByEmail: 'admin@technosoft.com',
+    createdAt: '2026-11-20T10:00:00Z',
+    updatedAt: '2026-11-20T10:00:00Z',
+  },
+  {
+    id: 'proj_dom_abc',
+    name: 'Hydraulic Manifold Program',
+    description: 'ABC Corp domain project for manifold block drawings, SAE/BSPP port callouts, and BOM verification.',
+    scope: 'DOMAIN',
+    domain: 'abc.com',
+    createdBy: 'u_user_1',
+    createdByEmail: 'ananya.sharma@abc.com',
+    createdAt: '2026-12-04T14:30:00Z',
+    updatedAt: '2026-12-09T14:21:15Z',
+  },
+];
+
 export const INITIAL_CHECKLISTS: Checklist[] = [
   {
     id: 'cl_std_1',
+    projectId: 'proj_std_mech',
     name: 'Standard Mechanical CAD Drawing QC (ISO 128)',
     description: 'Core checks for Title Block, BOM completeness, Dimensions & Tolerances, and Notes.',
     scope: 'STANDARD',
@@ -388,6 +424,7 @@ export const INITIAL_CHECKLISTS: Checklist[] = [
   },
   {
     id: 'cl_std_2',
+    projectId: 'proj_std_sheet',
     name: 'Sheet Metal & Fabrication PDF Checklist',
     description: 'Standard checks for flat patterns, bend tables, K-factor, and weld symbols.',
     scope: 'STANDARD',
@@ -432,6 +469,7 @@ export const INITIAL_CHECKLISTS: Checklist[] = [
   },
   {
     id: 'cl_dom_abc_1',
+    projectId: 'proj_dom_abc',
     name: 'ABC Corp — Hydraulic Manifold QC',
     description: 'Domain-specific checklist shared across abc.com engineers for manifold blocks.',
     scope: 'DOMAIN',
@@ -480,6 +518,8 @@ export const INITIAL_CHECKLISTS: Checklist[] = [
 export const INITIAL_SAMPLE_PDFS: SamplePdfFile[] = [
   {
     id: 'pdf_1',
+    projectId: 'proj_std_mech',
+    checklistId: 'cl_std_1',
     fileName: 'Gearbox_Housing_Assembly_RevC.pdf',
     category: 'Mechanical Assembly',
     sizeMb: 4.2,
@@ -490,6 +530,8 @@ export const INITIAL_SAMPLE_PDFS: SamplePdfFile[] = [
   },
   {
     id: 'pdf_2',
+    projectId: 'proj_dom_abc',
+    checklistId: 'cl_dom_abc_1',
     fileName: 'Hydraulic_Manifold_Block_A2.pdf',
     category: 'Machined Part',
     sizeMb: 2.8,
@@ -500,6 +542,8 @@ export const INITIAL_SAMPLE_PDFS: SamplePdfFile[] = [
   },
   {
     id: 'pdf_3',
+    projectId: 'proj_std_sheet',
+    checklistId: 'cl_std_2',
     fileName: 'Enclosure_SheetMetal_Bracket_RevB.pdf',
     category: 'Sheet Metal',
     sizeMb: 1.9,
@@ -513,6 +557,7 @@ export const INITIAL_SAMPLE_PDFS: SamplePdfFile[] = [
 export const INITIAL_QC_RUNS: QcRun[] = [
   {
     id: 'run_789',
+    projectId: 'proj_std_mech',
     userId: 'u_user_1',
     userEmail: 'ananya.sharma@abc.com',
     userName: 'Ananya Sharma',
@@ -540,6 +585,7 @@ export const INITIAL_QC_RUNS: QcRun[] = [
   },
   {
     id: 'run_788',
+    projectId: 'proj_dom_abc',
     userId: 'u_user_1',
     userEmail: 'ananya.sharma@abc.com',
     userName: 'Ananya Sharma',
@@ -563,6 +609,7 @@ export const INITIAL_QC_RUNS: QcRun[] = [
   },
   {
     id: 'run_787',
+    projectId: 'proj_std_sheet',
     userId: 'u_user_2',
     userEmail: 'vikram.patel@xyz.com',
     userName: 'Vikram Patel',

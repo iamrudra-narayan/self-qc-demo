@@ -35,21 +35,13 @@ export const VerifyEmailPage: React.FC = () => {
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-pass-soft text-pass">
           <CheckCircle2 className="h-5 w-5" />
         </div>
-        <h1 className="mt-5 text-[24px] font-semibold tracking-tight text-ink">Email confirmed</h1>
+        <h1 className="mt-5 text-[24px] font-semibold tracking-tight text-ink">Account activated</h1>
         <p className="mt-2 text-[14px] leading-6 text-ink-3">
-          <span className="font-medium text-ink-2">{email}</span> is confirmed. Your request is now waiting for
-          administrator approval.
+          <span className="font-medium text-ink-2">{email}</span> is verified and active. You can sign in and start running PDF QC checks right away.
         </p>
 
-        <div className="mt-6 rounded-md border border-line bg-canvas/60 p-4 text-[13px] text-ink-3">
-          {platformSettings.adminNotificationMode === 'INSTANT'
-            ? 'Your administrator has been notified and will review your request shortly.'
-            : 'Your administrator receives a daily summary of new requests.'}{' '}
-          You will receive an email when your access is approved.
-        </div>
-
         <Link to="/auth/signin" className={`${cls.btnPrimary} mt-8 h-10 w-full text-[14px]`}>
-          Back to sign in
+          Sign in now
         </Link>
       </div>
     );
@@ -62,8 +54,8 @@ export const VerifyEmailPage: React.FC = () => {
       </div>
       <h1 className="mt-5 text-[24px] font-semibold tracking-tight text-ink">Confirm your email</h1>
       <p className="mt-2 text-[14px] leading-6 text-ink-3">
-        Confirm <span className="font-medium text-ink-2">{email || 'your work email'}</span> to send your request to an
-        administrator. The link expires in {platformSettings.verificationLinkHours} hours.
+        Verify <span className="font-medium text-ink-2">{email || 'your work email'}</span> to activate your account.
+        The link expires in {platformSettings.verificationLinkHours} hours.
       </p>
 
       <button

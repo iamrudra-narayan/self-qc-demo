@@ -5,7 +5,7 @@ import { Modal } from './ui/Modal';
 import { Field } from './ui/Field';
 import { cls } from './ui/styles';
 import { CAD_FETCHER_OPTIONS } from '../data/mockData';
-import type { Checklist, ChecklistItem, ChecklistScope, ChecklistStatus } from '../types';
+import type { Checklist, ChecklistItem, ChecklistStatus } from '../types';
 
 interface DraftCheck {
   key: string;
@@ -178,17 +178,25 @@ interface ChecklistBuilderModalProps {
   open: boolean;
   onClose: () => void;
   initial: Checklist | null;
+  projectId: string;
+  projectName?: string;
   mode: 'ADMIN' | 'USER';
 }
 
-export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ open, onClose, initial, mode }) => {
-  const { domains, currentUser, saveChecklist } = useApp();
-  const domainOptions = domains.filter((d) => d.domain !== '*');
+export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
+  open,
+  onClose,
+  initial,
+  projectId,
+  projectName,
+  mode,
+}) => {
+  const { projects, currentUser, saveChecklist } = useApp();
+  const targetProjectId = initial?.projectId ?? projectId;
+  const parentProject = projects.find((p) => p.id === targetProjectId);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [scope, setScope] = useState<ChecklistScope>(mode === 'ADMIN' ? 'STANDARD' : 'DOMAIN');
-  const [domain, setDomain] = useState(mode === 'USER' ? currentUser.domain : domainOptions[0]?.domain ?? '');
   const [status, setStatus] = useState<ChecklistStatus>('PUBLISHED');
   const [checks, setChecks] = useState<DraftCheck[]>([]);
 
@@ -203,8 +211,6 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
     if (initial) {
       setName(initial.name);
       setDescription(initial.description);
-      setScope(initial.scope);
-      setDomain(initial.domain ?? (mode === 'USER' ? currentUser.domain : domainOptions[0]?.domain ?? ''));
       setStatus(initial.status);
       const mapped: DraftCheck[] = [...initial.items]
         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -228,8 +234,6 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
     } else {
       setName('');
       setDescription('');
-      setScope(mode === 'ADMIN' ? 'STANDARD' : 'DOMAIN');
-      setDomain(mode === 'USER' ? currentUser.domain : domainOptions[0]?.domain ?? '');
       setStatus('PUBLISHED');
       setChecks([]);
       setActiveKey(null);
@@ -295,16 +299,20 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
 
   const handleSaveChecklist = () => {
     if (!name.trim()) return setMetaError('Give the checklist a name.');
-    if (scope === 'DOMAIN' && !domain) return setMetaError('Select a domain for this checklist.');
     if (checks.length === 0) return setMetaError('Add at least one check before saving.');
     setMetaError(null);
 
+    const inheritedScope = parentProject?.scope ?? (mode === 'USER' ? 'DOMAIN' : 'STANDARD');
+    const inheritedDomain =
+      inheritedScope === 'DOMAIN' ? parentProject?.domain ?? currentUser.domain : undefined;
+
     saveChecklist({
       ...(initial ? { id: initial.id } : {}),
+      projectId: targetProjectId,
       name: name.trim(),
-      description: description.trim() || `${scope === 'STANDARD' ? 'Standard' : 'Domain'} checklist`,
-      scope: mode === 'USER' ? 'DOMAIN' : scope,
-      domain: (mode === 'USER' ? 'DOMAIN' : scope) === 'DOMAIN' ? (mode === 'USER' ? currentUser.domain : domain) : undefined,
+      description: description.trim() || `${inheritedScope === 'STANDARD' ? 'Standard' : 'Domain'} checklist`,
+      scope: inheritedScope,
+      domain: inheritedDomain,
       createdBy: initial?.createdBy ?? currentUser.id,
       createdByEmail: initial?.createdByEmail ?? currentUser.email,
       status: mode === 'USER' ? 'PUBLISHED' : status,
@@ -331,6 +339,8 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
       description={
         initial
           ? `Saving creates v${initial.version + 1}. Past runs keep the version they used.`
+          : projectName
+          ? `Project: ${projectName} — configure checklist details, then add or edit checks side by side.`
           : 'Configure checklist details, then add or edit checks side by side.'
       }
       footer={
@@ -348,9 +358,9 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
       }
     >
       <div className="space-y-4">
-        {/* Compact metadata bar */}
+        {/* Compact metadata bar (scope & domain inherited from parent Project) */}
         <div className="grid gap-3 rounded-lg border border-line bg-canvas/50 p-3.5 sm:grid-cols-12">
-          <div className={mode === 'ADMIN' ? 'sm:col-span-4' : 'sm:col-span-5'}>
+          <div className="sm:col-span-5">
             <Field label="Checklist name" htmlFor="cb-name">
               <input
                 id="cb-name"
@@ -361,7 +371,7 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
               />
             </Field>
           </div>
-          <div className={mode === 'ADMIN' ? 'sm:col-span-4' : 'sm:col-span-7'}>
+          <div className={mode === 'ADMIN' ? 'sm:col-span-5' : 'sm:col-span-7'}>
             <Field label="Description" htmlFor="cb-desc">
               <input
                 id="cb-desc"
@@ -373,36 +383,14 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({ op
             </Field>
           </div>
           {mode === 'ADMIN' && (
-            <>
-              <div className="sm:col-span-2">
-                <Field label="Scope" htmlFor="cb-scope">
-                  <select id="cb-scope" value={scope} onChange={(e) => setScope(e.target.value as ChecklistScope)} className={cls.select}>
-                    <option value="STANDARD">Standard</option>
-                    <option value="DOMAIN">Domain</option>
-                  </select>
-                </Field>
-              </div>
-              <div className="sm:col-span-2">
-                {scope === 'DOMAIN' ? (
-                  <Field label="Domain" htmlFor="cb-domain">
-                    <select id="cb-domain" value={domain} onChange={(e) => setDomain(e.target.value)} className={cls.select}>
-                      {domainOptions.map((d) => (
-                        <option key={d.id} value={d.domain}>
-                          {d.domain}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                ) : (
-                  <Field label="Status" htmlFor="cb-status">
-                    <select id="cb-status" value={status} onChange={(e) => setStatus(e.target.value as ChecklistStatus)} className={cls.select}>
-                      <option value="PUBLISHED">Published</option>
-                      <option value="DRAFT">Draft</option>
-                    </select>
-                  </Field>
-                )}
-              </div>
-            </>
+            <div className="sm:col-span-2">
+              <Field label="Status" htmlFor="cb-status">
+                <select id="cb-status" value={status} onChange={(e) => setStatus(e.target.value as ChecklistStatus)} className={cls.select}>
+                  <option value="PUBLISHED">Published</option>
+                  <option value="DRAFT">Draft</option>
+                </select>
+              </Field>
+            </div>
           )}
         </div>
 

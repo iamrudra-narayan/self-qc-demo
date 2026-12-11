@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Search } from 'lucide-react';
+import { Download, Eye, Search } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { SlideOver } from '../../components/ui/SlideOver';
-import { Modal } from '../../components/ui/Modal';
 import { Field } from '../../components/ui/Field';
 import { Tabs } from '../../components/ui/Tabs';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -18,19 +17,17 @@ type Tab = 'pending' | 'all';
 const STATUSES: UserStatus[] = ['PENDING_EMAIL', 'PENDING_APPROVAL', 'ACTIVE', 'REJECTED', 'SUSPENDED'];
 
 export const AdminUsersPage: React.FC = () => {
-  const { users, currentUser, getEffectivePolicy, approveUser, rejectUser, addAuditLog, notify } = useApp();
+  const { users, currentUser, getEffectivePolicy, addAuditLog, notify } = useApp();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<Tab>(params.get('tab') === 'all' ? 'all' : 'pending');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | UserStatus>('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [rejectIds, setRejectIds] = useState<string[] | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
+  const [viewUserId, setViewUserId] = useState<string | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
 
-  const pending = users.filter((u) => u.status === 'PENDING_APPROVAL');
+  const pending = users.filter((u) => u.status === 'PENDING_EMAIL' || u.status === 'PENDING_APPROVAL');
   const pool = tab === 'pending' ? pending : users;
   const q = query.trim().toLowerCase();
   const rows = pool.filter((u) => {
@@ -48,28 +45,9 @@ export const AdminUsersPage: React.FC = () => {
   const safePage = Math.min(page, totalPages);
   const paged = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const decidable = rows.filter((u) => u.status === 'PENDING_APPROVAL');
-  const allDecidableSelected = decidable.length > 0 && decidable.every((u) => selected.includes(u.id));
-  const toggleAll = () => setSelected(allDecidableSelected ? [] : decidable.map((u) => u.id));
-  const toggleOne = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-
   const switchTab = (next: Tab) => {
     setTab(next);
-    setSelected([]);
     setPage(1);
-  };
-
-  const approveMany = (ids: string[]) => {
-    ids.forEach((id) => approveUser(id));
-    setSelected((prev) => prev.filter((id) => !ids.includes(id)));
-  };
-
-  const confirmReject = () => {
-    if (!rejectIds) return;
-    rejectIds.forEach((id) => rejectUser(id, rejectReason.trim()));
-    setSelected((prev) => prev.filter((id) => !rejectIds.includes(id)));
-    setRejectIds(null);
-    setRejectReason('');
   };
 
   const exportCsv = () => {
@@ -90,14 +68,15 @@ export const AdminUsersPage: React.FC = () => {
     notify('success', `Exported ${rows.length} users to CSV.`);
   };
 
+  const viewUser = users.find((u) => u.id === viewUserId) ?? null;
   const manageUser = users.find((u) => u.id === manageId) ?? null;
 
   return (
     <div>
       <PageHeader
         breadcrumb="Access"
-        title="Users & approvals"
-        description="Approve verified sign-ups, manage roles and per-user quota overrides."
+        title="Users & Access"
+        description="Monitor pending email activations, manage active users, roles and per-user quota overrides."
         actions={
           <button type="button" className={cls.btnSecondary} onClick={exportCsv} disabled={rows.length === 0}>
             <Download className="h-4 w-4" /> Export CSV
@@ -112,7 +91,7 @@ export const AdminUsersPage: React.FC = () => {
             value={tab}
             onChange={switchTab}
             items={[
-              { key: 'pending', label: 'Pending approval', count: pending.length },
+              { key: 'pending', label: 'Pending activation', count: pending.length },
               { key: 'all', label: 'All users', count: users.length },
             ]}
           />
@@ -150,49 +129,30 @@ export const AdminUsersPage: React.FC = () => {
               ))}
             </select>
           )}
-          {selected.length > 0 && (
-            <div className="ml-auto flex items-center gap-2">
-              <span className="text-[13px] text-ink-3">
-                <span className="font-mono font-medium text-ink">{selected.length}</span> selected
-              </span>
-              <button type="button" className={cls.btnSecondary} onClick={() => setRejectIds(selected)}>
-                Reject
-              </button>
-              <button type="button" className={cls.btnPrimary} onClick={() => approveMany(selected)}>
-                Approve selected
-              </button>
-            </div>
-          )}
         </div>
 
         {rows.length === 0 ? (
           <EmptyState
-            title={tab === 'pending' ? 'No sign-ups waiting for approval' : 'No users match these filters'}
-            description={tab === 'pending' ? 'Verified sign-ups appear here once they confirm their work email.' : 'Try a different search or status.'}
+            title={tab === 'pending' ? 'No accounts pending activation' : 'No users match these filters'}
+            description={
+              tab === 'pending'
+                ? 'Users who have not yet activated via their email link appear here.'
+                : 'Try a different search or status.'
+            }
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-line bg-canvas/50">
                 <tr>
-                  {tab === 'pending' && (
-                    <th className="w-10 px-4 py-2.5">
-                      <input
-                        type="checkbox"
-                        aria-label="Select all pending users"
-                        checked={allDecidableSelected}
-                        onChange={toggleAll}
-                        disabled={decidable.length === 0}
-                        className="h-4 w-4 rounded border-line-strong accent-accent"
-                      />
-                    </th>
-                  )}
                   <th className={cls.th}>User</th>
                   <th className={cls.th}>Domain</th>
                   {tab === 'pending' ? (
                     <>
-                      <th className={cls.th}>Verified</th>
-                      <th className={`${cls.th} text-right`}>Decision</th>
+                      <th className={cls.th}>Company</th>
+                      <th className={cls.th}>Status</th>
+                      <th className={cls.th}>Signed up</th>
+                      <th className={`${cls.th} text-right`}>Details</th>
                     </>
                   ) : (
                     <>
@@ -210,40 +170,25 @@ export const AdminUsersPage: React.FC = () => {
                   const policy = getEffectivePolicy(u.domain, u.overrides);
                   return (
                     <tr key={u.id} className="hover:bg-canvas/50">
-                      {tab === 'pending' && (
-                        <td className="px-4 py-3">
-                          {u.status === 'PENDING_APPROVAL' && (
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${u.email}`}
-                              checked={selected.includes(u.id)}
-                              onChange={() => toggleOne(u.id)}
-                              className="h-4 w-4 rounded border-line-strong accent-accent"
-                            />
-                          )}
-                        </td>
-                      )}
                       <td className={cls.td}>
                         <div className="font-medium text-ink">{u.fullName}</div>
                         <div className="font-mono text-[11px] text-ink-3">{u.email}</div>
-                        {tab === 'pending' && <div className="text-[12px] text-ink-3">{u.companyName}</div>}
                       </td>
                       <td className={`${cls.td} font-mono text-[12px]`}>{u.domain}</td>
                       {tab === 'pending' ? (
                         <>
-                          <td className={`${cls.td} whitespace-nowrap text-ink-3`}>
-                            {u.emailVerifiedAt ? formatDateTime(u.emailVerifiedAt) : '—'}
+                          <td className={cls.td}>{u.companyName}</td>
+                          <td className={cls.td}>
+                            <StatusPill value={u.status} />
                           </td>
+                          <td className={`${cls.td} whitespace-nowrap text-ink-3`}>{formatDateTime(u.createdAt)}</td>
                           <td className={`${cls.td} whitespace-nowrap text-right`}>
                             <button
                               type="button"
-                              onClick={() => setRejectIds([u.id])}
-                              className="mr-2 text-[13px] font-medium text-ink-3 hover:text-fail"
+                              onClick={() => setViewUserId(u.id)}
+                              className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
                             >
-                              Reject
-                            </button>
-                            <button type="button" onClick={() => approveUser(u.id)} className={`${cls.btnPrimary} h-8 px-3`}>
-                              Approve
+                              <Eye className="h-3.5 w-3.5" /> View
                             </button>
                           </td>
                         </>
@@ -297,38 +242,45 @@ export const AdminUsersPage: React.FC = () => {
         />
       </section>
 
-      <Modal
-        open={rejectIds !== null}
-        onClose={() => setRejectIds(null)}
-        title={rejectIds && rejectIds.length > 1 ? `Reject ${rejectIds.length} sign-ups` : 'Reject sign-up'}
-        description="The reason is included in the notification email to the user. It is optional."
-        size="sm"
+      {/* View-only details panel for Pending users (self-activated via email link) */}
+      <SlideOver
+        open={viewUser !== null}
+        onClose={() => setViewUserId(null)}
+        title={viewUser?.fullName ?? ''}
+        description={viewUser?.email}
         footer={
-          <>
-            <button type="button" className={cls.btnSecondary} onClick={() => setRejectIds(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={confirmReject}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-fail px-3.5 text-[13px] font-medium text-white hover:opacity-90"
-            >
-              Reject
-            </button>
-          </>
+          <button type="button" className={cls.btnSecondary} onClick={() => setViewUserId(null)}>
+            Close
+          </button>
         }
       >
-        <Field label="Reason" htmlFor="reject-reason">
-          <textarea
-            id="reject-reason"
-            rows={3}
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="e.g. Please sign up with your company email"
-            className={cls.textarea}
-          />
-        </Field>
-      </Modal>
+        {viewUser && (
+          <div className="space-y-5">
+            <div className="rounded-md border border-line bg-canvas/50 px-4 py-3 text-[12px] leading-5 text-ink-2">
+              An activation email link has been sent to <span className="font-mono font-medium text-ink">{viewUser.email}</span>. Once the user verifies their email, their account activates automatically.
+            </div>
+            <dl className="divide-y divide-line rounded-md border border-line bg-white text-[13px]">
+              <DetailRow label="Full name" value={viewUser.fullName} />
+              <DetailRow label="Work email" value={viewUser.email} mono />
+              <DetailRow label="Domain" value={viewUser.domain} mono />
+              <DetailRow label="Company" value={viewUser.companyName} />
+              <DetailRow label="Designation" value={viewUser.designation || '—'} />
+              <DetailRow label="Phone" value={viewUser.phone || '—'} />
+              <div className="flex items-center justify-between px-4 py-3">
+                <dt className="text-ink-3">Status</dt>
+                <dd>
+                  <StatusPill value={viewUser.status} />
+                </dd>
+              </div>
+              <DetailRow label="Signed up" value={formatDateTime(viewUser.createdAt)} />
+              <DetailRow
+                label="Email verified"
+                value={viewUser.emailVerifiedAt ? formatDateTime(viewUser.emailVerifiedAt) : 'Not yet verified'}
+              />
+            </dl>
+          </div>
+        )}
+      </SlideOver>
 
       <SlideOver
         open={manageUser !== null}
@@ -350,27 +302,15 @@ export const AdminUsersPage: React.FC = () => {
   );
 };
 
+const DetailRow: React.FC<{ label: string; value: string; mono?: boolean }> = ({ label, value, mono }) => (
+  <div className="flex items-center justify-between gap-4 px-4 py-3">
+    <dt className="text-ink-3">{label}</dt>
+    <dd className={`text-right font-medium text-ink ${mono ? 'font-mono text-[12px]' : ''}`}>{value}</dd>
+  </div>
+);
+
 const ManageFooter: React.FC<{ user: User; onDone: () => void }> = ({ user, onDone }) => {
-  const { updateUserStatus, approveUser } = useApp();
-  if (user.status === 'PENDING_APPROVAL') {
-    return (
-      <>
-        <button type="button" className={cls.btnSecondary} onClick={onDone}>
-          Close
-        </button>
-        <button
-          type="button"
-          className={cls.btnPrimary}
-          onClick={() => {
-            approveUser(user.id);
-            onDone();
-          }}
-        >
-          Approve account
-        </button>
-      </>
-    );
-  }
+  const { updateUserStatus } = useApp();
   if (user.status === 'ACTIVE' || user.status === 'SUSPENDED') {
     const suspended = user.status === 'SUSPENDED';
     return (
@@ -455,7 +395,7 @@ const ManagePanel: React.FC<{ user: User }> = ({ user }) => {
         </div>
       </dl>
 
-      <Field label="Role" htmlFor="u-role" hint="Super Admins can access the admin console and approve other users.">
+      <Field label="Role" htmlFor="u-role" hint="Super Admins can access the admin console and manage policies.">
         <select id="u-role" value={role} onChange={(e) => setRole(e.target.value as Role)} className={cls.select}>
           <option value="USER">User</option>
           <option value="SUPER_ADMIN">Super Admin</option>
@@ -480,7 +420,7 @@ const ManagePanel: React.FC<{ user: User }> = ({ user }) => {
           </Field>
         </div>
         <div className="mt-4">
-          <Field label="Create checklists" htmlFor="o-checklist">
+          <Field label="Create projects & checklists" htmlFor="o-checklist">
             <select
               id="o-checklist"
               value={checklistRight}
@@ -502,7 +442,7 @@ const ManagePanel: React.FC<{ user: User }> = ({ user }) => {
           <PreviewRow label="Weekly" value={preview.unlimitedRuns ? 'Unlimited' : `${preview.weeklyLimit} runs`} />
           <PreviewRow label="Monthly" value={preview.unlimitedRuns ? 'Unlimited' : `${preview.monthlyLimit} runs`} />
           <PreviewRow label="PDFs per run" value={`${preview.maxFilesPerRun}`} />
-          <PreviewRow label="Create checklists" value={preview.canCreateChecklist ? 'Yes' : 'No'} />
+          <PreviewRow label="Create projects" value={preview.canCreateChecklist ? 'Yes' : 'No'} />
           <PreviewRow label="Domain access" value={preview.blocked ? 'Blocked' : 'Allowed'} />
         </dl>
       </div>

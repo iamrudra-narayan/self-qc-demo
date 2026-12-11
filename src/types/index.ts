@@ -90,6 +90,18 @@ export interface User {
   overrides?: UserPermissionsOverride;
 }
 
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  scope: ChecklistScope;
+  domain?: string; // present when scope === 'DOMAIN'
+  createdBy: string;
+  createdByEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ChecklistItem {
   id: string;
   section: string;
@@ -103,6 +115,7 @@ export interface ChecklistItem {
 
 export interface Checklist {
   id: string;
+  projectId: string;
   name: string;
   description: string;
   scope: ChecklistScope;
@@ -118,6 +131,8 @@ export interface Checklist {
 
 export interface SamplePdfFile {
   id: string;
+  projectId: string;
+  checklistId: string;
   fileName: string;
   category: string;
   sizeMb: number;
@@ -146,6 +161,7 @@ export interface QcRunItemResult {
 
 export interface QcRun {
   id: string;
+  projectId: string;
   userId: string;
   userEmail: string;
   userName: string;

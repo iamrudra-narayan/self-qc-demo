@@ -28,7 +28,17 @@ const matchesStatus = (status: QcRunStatus, filter: StatusFilter) => {
   return status === filter;
 };
 
-export const UserHistoryPage: React.FC = () => {
+interface UserHistoryPageProps {
+  projectId?: string;
+  embedded?: boolean;
+  onStartNewRun?: () => void;
+}
+
+export const UserHistoryPage: React.FC<UserHistoryPageProps> = ({
+  projectId,
+  embedded = false,
+  onStartNewRun,
+}) => {
   const { qcRuns, currentUser } = useApp();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('ALL');
@@ -36,7 +46,10 @@ export const UserHistoryPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const myRuns = useMemo(() => qcRuns.filter((r) => r.userId === currentUser.id), [qcRuns, currentUser.id]);
+  const myRuns = useMemo(
+    () => qcRuns.filter((r) => r.userId === currentUser.id && (!projectId || r.projectId === projectId)),
+    [qcRuns, currentUser.id, projectId]
+  );
 
   const rows = useMemo(
     () =>
@@ -54,25 +67,27 @@ export const UserHistoryPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb="Workspace"
-        title="Run history"
-        description="Every run you started, with results and report access."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <DateRangeFilter
-              value={dateFilter}
-              onChange={(next) => {
-                setDateFilter(next);
-                setPage(1);
-              }}
-            />
-            <Link to="/app/run-qc" className={cls.btnPrimary}>
-              <Plus className="h-4 w-4" /> New QC run
-            </Link>
-          </div>
-        }
-      />
+      {!embedded && (
+        <PageHeader
+          breadcrumb="Workspace"
+          title="Run history"
+          description="Every run you started, with results and report access."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <DateRangeFilter
+                value={dateFilter}
+                onChange={(next) => {
+                  setDateFilter(next);
+                  setPage(1);
+                }}
+              />
+              <Link to="/app/projects" className={cls.btnPrimary}>
+                <Plus className="h-4 w-4" /> New QC run
+              </Link>
+            </div>
+          }
+        />
+      )}
 
       <section className={cls.card}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
@@ -94,29 +109,46 @@ export const UserHistoryPage: React.FC = () => {
               </button>
             ))}
           </div>
-          <div className="relative w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-4" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search run or checklist"
-              aria-label="Search runs"
-              className={`${cls.input} pl-8`}
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            {embedded && (
+              <DateRangeFilter
+                value={dateFilter}
+                onChange={(next) => {
+                  setDateFilter(next);
+                  setPage(1);
+                }}
+              />
+            )}
+            <div className="relative w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-4" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search run or checklist"
+                aria-label="Search runs"
+                className={`${cls.input} pl-8`}
+              />
+            </div>
           </div>
         </div>
 
         {myRuns.length === 0 ? (
           <EmptyState
             title="No runs yet"
-            description="Your completed and in-progress runs will appear here."
+            description="Your completed and in-progress runs for this project will appear here."
             action={
-              <Link to="/app/run-qc" className={cls.btnPrimary}>
-                Start a QC run
-              </Link>
+              onStartNewRun ? (
+                <button type="button" onClick={onStartNewRun} className={cls.btnPrimary}>
+                  Start a QC run
+                </button>
+              ) : (
+                <Link to="/app/projects" className={cls.btnPrimary}>
+                  Open projects
+                </Link>
+              )
             }
           />
         ) : rows.length === 0 ? (

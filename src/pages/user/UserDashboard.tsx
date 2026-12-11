@@ -32,9 +32,9 @@ export const UserDashboard: React.FC = () => {
         title={`Welcome back, ${firstName(currentUser.fullName)}`}
         description={`Signed in as ${currentUser.email}. Your domain ${currentUser.domain} allows up to ${policy.maxFilesPerRun} PDFs per run.`}
         actions={
-          <Link to="/app/run-qc" className={cls.btnPrimary}>
+          <Link to="/app/projects" className={cls.btnPrimary}>
             <Plus className="h-4 w-4" />
-            New QC run
+            Open projects
           </Link>
         }
       />
@@ -82,8 +82,8 @@ export const UserDashboard: React.FC = () => {
         <section className={`${cls.card} min-w-0`}>
           <div className={cls.cardHead}>
             <h3 className={cls.cardTitle}>Recent runs</h3>
-            <Link to="/app/history" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-              View all <ArrowRight className="h-3.5 w-3.5" />
+            <Link to="/app/projects" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
+              View projects <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           {myRuns.length === 0 ? (
@@ -96,8 +96,8 @@ export const UserDashboard: React.FC = () => {
               }
               action={
                 dateFilter.preset === 'ALL' ? (
-                  <Link to="/app/run-qc" className={cls.btnPrimary}>
-                    Start a QC run
+                  <Link to="/app/projects" className={cls.btnPrimary}>
+                    Open projects
                   </Link>
                 ) : undefined
               }

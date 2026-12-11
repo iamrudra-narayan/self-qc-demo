@@ -32,8 +32,8 @@ export const QcResultPage: React.FC = () => {
             title="We could not find that run"
             description="It may have been removed, or it belongs to another account."
             action={
-              <Link to="/app/history" className={cls.btnSecondary}>
-                <ArrowLeft className="h-4 w-4" /> Back to run history
+              <Link to="/app/projects" className={cls.btnSecondary}>
+                <ArrowLeft className="h-4 w-4" /> Back to projects
               </Link>
             }
           />
@@ -68,8 +68,11 @@ export const QcResultPage: React.FC = () => {
   return (
     <div>
       <div className="pb-6">
-        <Link to="/app/history" className="mb-3 inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-3 hover:text-ink">
-          <ArrowLeft className="h-3.5 w-3.5" /> Run history
+        <Link
+          to={run.projectId ? `/app/projects/${run.projectId}?tab=history` : '/app/projects'}
+          className="mb-3 inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-3 hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Project history
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">

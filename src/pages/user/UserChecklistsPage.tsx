@@ -12,7 +12,7 @@ import { formatDate } from '../../lib/format';
 import type { Checklist } from '../../types';
 
 export const UserChecklistsPage: React.FC = () => {
-  const { checklists, currentUser, getEffectivePolicy, deleteChecklist } = useApp();
+  const { projects, checklists, currentUser, getEffectivePolicy, deleteChecklist } = useApp();
   const policy = getEffectivePolicy(currentUser.domain, currentUser.overrides);
   const canCreate = policy.canCreateChecklist && !policy.blocked;
 
@@ -91,6 +91,12 @@ export const UserChecklistsPage: React.FC = () => {
         open={editing !== null}
         onClose={() => setEditing(null)}
         initial={editing === 'new' ? null : editing}
+        projectId={
+          (editing && editing !== 'new' ? editing.projectId : undefined) ??
+          projects.find((p) => p.scope === 'DOMAIN' && p.domain === currentUser.domain)?.id ??
+          projects[0]?.id ??
+          ''
+        }
         mode="USER"
       />
 

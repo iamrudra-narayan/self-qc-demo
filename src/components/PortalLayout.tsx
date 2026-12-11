@@ -4,12 +4,10 @@ import {
   Activity,
   AlertOctagon,
   ClipboardCheck,
-  History,
+  FolderKanban,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   Menu,
-  PlayCircle,
   ScrollText,
   SlidersHorizontal,
   UserCircle,
@@ -49,7 +47,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ mode }) => {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  const pendingCount = users.filter((u) => u.status === 'PENDING_APPROVAL').length;
+  const pendingCount = users.filter((u) => u.status === 'PENDING_EMAIL' || u.status === 'PENDING_APPROVAL').length;
 
   const groups: NavGroup[] = useMemo(
     () =>
@@ -58,13 +56,13 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ mode }) => {
             { label: 'Overview', items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
             {
               label: 'Access',
-              items: [{ to: '/admin/users', label: 'Users & approvals', icon: Users, badge: pendingCount }],
+              items: [{ to: '/admin/users', label: 'Users & Access', icon: Users, badge: pendingCount }],
             },
             {
               label: 'Policy',
               items: [
                 { to: '/admin/settings', label: 'Domains & settings', icon: SlidersHorizontal },
-                { to: '/admin/checklists', label: 'Checklists & samples', icon: ClipboardCheck },
+                { to: '/admin/checklists', label: 'Projects & checklists', icon: ClipboardCheck },
               ],
             },
             {
@@ -81,9 +79,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ mode }) => {
               label: 'Workspace',
               items: [
                 { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-                { to: '/app/run-qc', label: 'New QC run', icon: PlayCircle },
-                { to: '/app/history', label: 'Run history', icon: History },
-                { to: '/app/checklists', label: 'Checklists', icon: ListChecks },
+                { to: '/app/projects', label: 'Projects', icon: FolderKanban },
               ],
             },
             {

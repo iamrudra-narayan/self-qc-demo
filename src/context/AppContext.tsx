@@ -9,6 +9,7 @@ import {
   ErrorSeverity,
   ErrorSource,
   PlatformSettings,
+  Project,
   QcRun,
   QcRunFile,
   QcRunItemResult,
@@ -26,6 +27,7 @@ import {
   INITIAL_ERROR_LOGS,
   INITIAL_EXCEPTIONS,
   INITIAL_PLATFORM_SETTINGS,
+  INITIAL_PROJECTS,
   INITIAL_QC_RUNS,
   INITIAL_SAMPLE_PDFS,
   INITIAL_USERS,
@@ -48,6 +50,7 @@ interface AppContextValue {
   domains: DomainSetting[];
   exceptions: EmailException[];
   users: User[];
+  projects: Project[];
   checklists: Checklist[];
   samplePdfs: SamplePdfFile[];
   qcRuns: QcRun[];
@@ -94,6 +97,9 @@ interface AppContextValue {
   deleteException: (id: string) => void;
   updatePlatformSettings: (settings: PlatformSettings) => void;
 
+  saveProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Project;
+  deleteProject: (id: string) => void;
+
   saveChecklist: (checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }) => void;
   togglePublishChecklist: (id: string) => void;
   deleteChecklist: (id: string) => void;
@@ -120,6 +126,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [domains, setDomains] = useState<DomainSetting[]>(INITIAL_DOMAINS);
   const [exceptions, setExceptions] = useState<EmailException[]>(INITIAL_EXCEPTIONS);
   const [users, setUsers] = useState<User[]>(INITIAL_USERS);
+  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
   const [checklists, setChecklists] = useState<Checklist[]>(INITIAL_CHECKLISTS);
   const [samplePdfs, setSamplePdfs] = useState<SamplePdfFile[]>(INITIAL_SAMPLE_PDFS);
   const [qcRuns, setQcRuns] = useState<QcRun[]>(INITIAL_QC_RUNS);
@@ -374,23 +381,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const verifyUserEmail = (email: string) => {
+    const now = new Date().toISOString();
     setUsers((prev) =>
       prev.map((u) =>
         u.email.toLowerCase() === email.toLowerCase()
-          ? { ...u, status: 'PENDING_APPROVAL', emailVerifiedAt: new Date().toISOString() }
+          ? { ...u, status: 'ACTIVE', emailVerifiedAt: now, approvedAt: now, approvedBy: 'Email verification' }
           : u
       )
     );
-    addAuditLog('EMAIL_VERIFIED', 'users', email, 'PENDING_EMAIL', 'PENDING_APPROVAL');
-    const modeLabel = platformSettings.adminNotificationMode === 'INSTANT' ? 'Instant Alert' : 'Queued for Daily Summary';
-    pushSimulatedEmail({
-      to: 'admin@technosoft.com',
-      subject: `[${modeLabel}] New Verified Signup: ${email}`,
-      body: `User ${email} completed 24h email token verification (PENDING_EMAIL → PENDING_APPROVAL). Review and approve or reject in the Super Admin Portal.`,
-      actionLabel: 'Open Pending Approvals',
-      actionUrl: '/admin/users',
-    });
-    notify('success', `Email verified! Status → PENDING_APPROVAL. Super Admin notified (${modeLabel}).`);
+    addAuditLog('EMAIL_VERIFIED', 'users', email, 'PENDING_EMAIL', 'ACTIVE');
+    notify('success', 'Email verified! Your account is now active — you can sign in.');
   };
 
   const approveUser = (userId: string) => {
@@ -582,6 +582,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('success', 'Platform-wide settings saved.');
   };
 
+  const saveProject = (
+    project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ): Project => {
+    const now = new Date().toISOString();
+    if (project.id) {
+      let updated: Project | undefined;
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id === project.id) {
+            updated = { ...p, ...project, updatedAt: now };
+            return updated;
+          }
+          return p;
+        })
+      );
+      // Keep child checklists synced with parent project's scope & domain
+      setChecklists((prev) =>
+        prev.map((c) =>
+          c.projectId === project.id
+            ? { ...c, scope: project.scope, domain: project.scope === 'DOMAIN' ? project.domain : undefined }
+            : c
+        )
+      );
+      addAuditLog('PROJECT_UPDATED', 'projects', project.name, undefined, `scope:${project.scope}`);
+      notify('success', `Updated project "${project.name}".`);
+      return updated ?? { ...project, id: project.id, createdAt: now, updatedAt: now };
+    }
+    const created: Project = {
+      ...project,
+      id: `proj_${Date.now()}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setProjects((prev) => [created, ...prev]);
+    addAuditLog('PROJECT_CREATED', 'projects', created.name, undefined, `scope:${created.scope}`);
+    notify('success', `Created project "${created.name}".`);
+    return created;
+  };
+
+  const deleteProject = (id: string) => {
+    const target = projects.find((p) => p.id === id);
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    setChecklists((prev) => prev.filter((c) => c.projectId !== id));
+    setSamplePdfs((prev) => prev.filter((s) => s.projectId !== id));
+    if (target) addAuditLog('PROJECT_DELETED', 'projects', target.name);
+    notify('warning', 'Project and its checklists were deleted.');
+  };
+
   const saveChecklist = (
     checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }
   ) => {
@@ -656,6 +704,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (params.simulateFail) {
       const failedRun: QcRun = {
         id: `run_${Math.floor(800 + Math.random() * 199)}`,
+        projectId: cl.projectId,
         userId: currentUser.id,
         userEmail: currentUser.email,
         userName: currentUser.fullName,
@@ -715,6 +764,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const run: QcRun = {
       id: `run_${Math.floor(800 + Math.random() * 199)}`,
+      projectId: cl.projectId,
       userId: currentUser.id,
       userEmail: currentUser.email,
       userName: currentUser.fullName,
@@ -775,6 +825,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         domains,
         exceptions,
         users,
+        projects,
         checklists,
         samplePdfs,
         qcRuns,
@@ -801,6 +852,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addException,
         deleteException,
         updatePlatformSettings,
+        saveProject,
+        deleteProject,
         saveChecklist,
         togglePublishChecklist,
         deleteChecklist,

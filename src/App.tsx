@@ -16,10 +16,9 @@ import { AdminRunsPage } from './pages/admin/AdminRunsPage';
 import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
 import { AdminErrorLogsPage } from './pages/admin/AdminErrorLogsPage';
 import { UserDashboard } from './pages/user/UserDashboard';
-import { RunQcPage } from './pages/user/RunQcPage';
+import { UserProjectsPage } from './pages/user/UserProjectsPage';
+import { UserProjectDetailPage } from './pages/user/UserProjectDetailPage';
 import { QcResultPage } from './pages/user/QcResultPage';
-import { UserHistoryPage } from './pages/user/UserHistoryPage';
-import { UserChecklistsPage } from './pages/user/UserChecklistsPage';
 import { UserProfilePage } from './pages/user/UserProfilePage';
 
 export default function App() {
@@ -47,12 +46,15 @@ export default function App() {
           </Route>
 
           <Route path="/app" element={<PortalLayout mode="USER" />}>
+            <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<UserDashboard />} />
-            <Route path="run-qc" element={<RunQcPage />} />
+            <Route path="projects" element={<UserProjectsPage />} />
+            <Route path="projects/:projectId" element={<UserProjectDetailPage />} />
             <Route path="results/:runId" element={<QcResultPage />} />
-            <Route path="history" element={<UserHistoryPage />} />
-            <Route path="checklists" element={<UserChecklistsPage />} />
             <Route path="profile" element={<UserProfilePage />} />
+            <Route path="run-qc" element={<Navigate to="/app/projects" replace />} />
+            <Route path="history" element={<Navigate to="/app/projects" replace />} />
+            <Route path="checklists" element={<Navigate to="/app/projects" replace />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
