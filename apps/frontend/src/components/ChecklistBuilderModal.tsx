@@ -191,14 +191,22 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
   projectName,
   mode,
 }) => {
-  const { projects, currentUser, saveChecklist } = useApp();
+  const { projects, currentUser, saveChecklist, getEffectivePolicy } = useApp();
   const targetProjectId = initial?.projectId ?? projectId;
   const parentProject = projects.find((p) => p.id === targetProjectId);
+  const inheritedScope = parentProject?.scope ?? (mode === 'USER' ? 'DOMAIN' : 'STANDARD');
+  const inheritedDomain =
+    inheritedScope === 'DOMAIN' ? parentProject?.domain ?? currentUser.domain : undefined;
+  const workspacePolicy = inheritedDomain
+    ? getEffectivePolicy(inheritedDomain, currentUser.overrides)
+    : null;
+  const maxItems = workspacePolicy?.maxItemsPerChecklist ?? -1;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<ChecklistStatus>('PUBLISHED');
   const [checks, setChecks] = useState<DraftCheck[]>([]);
+  const atItemCap = maxItems !== -1 && checks.length >= maxItems;
 
   // Active check being created or edited in the right pane
   const [activeKey, setActiveKey] = useState<string | null>(null);
@@ -245,6 +253,10 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
   }, [open, initial?.id]);
 
   const startNewCheck = () => {
+    if (atItemCap) {
+      setCheckError(`Item limit reached (${maxItems} max per checklist for this domain).`);
+      return;
+    }
     setActiveKey(null);
     setForm(emptyCheck());
     setCheckError(null);
@@ -261,6 +273,9 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
     if (!form.title.trim()) return setCheckError('Enter the check title.');
     if (!form.severity.trim()) return setCheckError('Enter a severity (e.g. major, minor, critical).');
     if (!form.expected.trim()) return setCheckError('Enter the expected outcome.');
+    if (!activeKey && atItemCap) {
+      return setCheckError(`Item limit reached (${maxItems} max per checklist for this domain).`);
+    }
     setCheckError(null);
 
     const cleaned: DraftCheck = {
@@ -300,13 +315,12 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
   const handleSaveChecklist = () => {
     if (!name.trim()) return setMetaError('Give the checklist a name.');
     if (checks.length === 0) return setMetaError('Add at least one check before saving.');
+    if (maxItems !== -1 && checks.length > maxItems) {
+      return setMetaError(`This domain allows at most ${maxItems} items per checklist.`);
+    }
     setMetaError(null);
 
-    const inheritedScope = parentProject?.scope ?? (mode === 'USER' ? 'DOMAIN' : 'STANDARD');
-    const inheritedDomain =
-      inheritedScope === 'DOMAIN' ? parentProject?.domain ?? currentUser.domain : undefined;
-
-    saveChecklist({
+    const ok = saveChecklist({
       ...(initial ? { id: initial.id } : {}),
       projectId: targetProjectId,
       name: name.trim(),
@@ -327,7 +341,7 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
         sortOrder: idx + 1,
       })),
     });
-    onClose();
+    if (ok) onClose();
   };
 
   return (
@@ -400,12 +414,15 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
           <div className="flex h-[430px] flex-col rounded-lg border border-line bg-white">
             <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
               <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-3">
-                Checks ({checks.length})
+                Checks ({checks.length}
+                {maxItems !== -1 ? `/${maxItems}` : ''})
               </span>
               <button
                 type="button"
                 onClick={startNewCheck}
-                className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-1 text-[12px] font-medium text-accent transition hover:bg-accent hover:text-white"
+                disabled={atItemCap}
+                title={atItemCap ? `Item limit reached (${maxItems} max)` : undefined}
+                className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-1 text-[12px] font-medium text-accent transition hover:bg-accent hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-accent-soft disabled:hover:text-accent"
               >
                 <Plus className="h-3.5 w-3.5" /> Add check
               </button>
@@ -481,7 +498,9 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
                 <button
                   type="button"
                   onClick={startNewCheck}
-                  className="text-[12px] font-medium text-accent hover:underline"
+                  disabled={atItemCap}
+                  title={atItemCap ? `Item limit reached (${maxItems} max)` : undefined}
+                  className="text-[12px] font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   + Create another
                 </button>

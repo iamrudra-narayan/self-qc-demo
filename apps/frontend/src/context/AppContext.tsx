@@ -97,10 +97,12 @@ interface AppContextValue {
   deleteException: (id: string) => void;
   updatePlatformSettings: (settings: PlatformSettings) => void;
 
-  saveProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Project;
+  saveProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Project | null;
   deleteProject: (id: string) => void;
 
-  saveChecklist: (checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }) => void;
+  saveChecklist: (
+    checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => boolean;
   togglePublishChecklist: (id: string) => void;
   deleteChecklist: (id: string) => void;
 
@@ -272,6 +274,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       maxFilesPerRun: userOverrides?.customMaxFiles ?? Number(pick('maxFilesPerRun') ?? 5),
       maxFileSizeMb: Number(pick('maxFileSizeMb') ?? 25),
       maxUsers: Number(pick('maxUsers') ?? 10),
+      maxProjects: Number(pick('maxProjects') ?? 10),
+      maxChecklistsPerProject: Number(pick('maxChecklistsPerProject') ?? 10),
+      maxItemsPerChecklist: Number(pick('maxItemsPerChecklist') ?? 50),
     };
   };
 
@@ -333,6 +338,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         maxFilesPerRun: null,
         maxFileSizeMb: null,
         maxUsers: null,
+        maxProjects: null,
+        maxChecklistsPerProject: null,
+        maxItemsPerChecklist: null,
         createdFrom: 'SIGNUP',
         isNew: true,
         notes: 'Auto-registered on user signup; inherits Standard Configuration (*).',
@@ -539,6 +547,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               maxFilesPerRun: null,
               maxFileSizeMb: null,
               maxUsers: null,
+              maxProjects: null,
+              maxChecklistsPerProject: null,
+              maxItemsPerChecklist: null,
               isNew: false,
             }
           : d
@@ -584,7 +595,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const saveProject = (
     project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
-  ): Project => {
+  ): Project | null => {
     const now = new Date().toISOString();
     if (project.id) {
       let updated: Project | undefined;
@@ -609,6 +620,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notify('success', `Updated project "${project.name}".`);
       return updated ?? { ...project, id: project.id, createdAt: now, updatedAt: now };
     }
+
+    if (project.scope === 'DOMAIN' && project.domain) {
+      const policy = getEffectivePolicy(project.domain);
+      if (policy.maxProjects !== -1) {
+        const count = projects.filter(
+          (p) => p.scope === 'DOMAIN' && p.domain?.toLowerCase() === project.domain!.toLowerCase()
+        ).length;
+        if (count >= policy.maxProjects) {
+          notify(
+            'error',
+            `Project limit reached for ${project.domain} (${policy.maxProjects} max).`
+          );
+          return null;
+        }
+      }
+    }
+
     const created: Project = {
       ...project,
       id: `proj_${Date.now()}`,
@@ -632,7 +660,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const saveChecklist = (
     checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }
-  ) => {
+  ): boolean => {
+    if (checklist.scope === 'DOMAIN' && checklist.domain) {
+      const policy = getEffectivePolicy(checklist.domain);
+      if (policy.maxItemsPerChecklist !== -1 && checklist.items.length > policy.maxItemsPerChecklist) {
+        notify(
+          'error',
+          `Item limit exceeded for ${checklist.domain} (${policy.maxItemsPerChecklist} max per checklist).`
+        );
+        return false;
+      }
+      if (!checklist.id && policy.maxChecklistsPerProject !== -1) {
+        const count = checklists.filter((c) => c.projectId === checklist.projectId).length;
+        if (count >= policy.maxChecklistsPerProject) {
+          notify(
+            'error',
+            `Checklist limit reached for this project (${policy.maxChecklistsPerProject} max).`
+          );
+          return false;
+        }
+      }
+    }
+
     if (checklist.id) {
       setChecklists((prev) =>
         prev.map((c) =>
@@ -655,6 +704,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addAuditLog('CHECKLIST_CREATED', 'checklists', created.name, undefined, `scope:${created.scope}`);
       notify('success', `Created checklist "${created.name}".`);
     }
+    return true;
   };
 
   const togglePublishChecklist = (id: string) => {

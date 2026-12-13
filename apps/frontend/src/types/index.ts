@@ -26,6 +26,9 @@ export interface DomainSetting {
   maxFilesPerRun: number | null;
   maxFileSizeMb: number | null;
   maxUsers: number | null;
+  maxProjects: number | null;
+  maxChecklistsPerProject: number | null;
+  maxItemsPerChecklist: number | null;
   createdFrom: 'SYSTEM' | 'ADMIN' | 'SIGNUP';
   isNew?: boolean;
   notes?: string;
@@ -45,6 +48,9 @@ export interface EffectiveDomainPolicy {
   maxFilesPerRun: number;
   maxFileSizeMb: number;
   maxUsers: number;
+  maxProjects: number;
+  maxChecklistsPerProject: number;
+  maxItemsPerChecklist: number;
 }
 
 export interface EmailException {
@@ -223,7 +229,6 @@ export interface PlatformSettings {
   otpExpiryMinutes: number;
   maxFailedLogins: number;
   lockoutMinutes: number;
-  adminNotificationMode: 'INSTANT' | 'DAILY_SUMMARY';
   timezone: string;
   reportRetentionDays: number;
 }

@@ -89,6 +89,7 @@ const ProjectModal: React.FC<{
       createdBy: initial?.createdBy ?? currentUser.id,
       createdByEmail: initial?.createdByEmail ?? currentUser.email,
     });
+    if (!saved) return;
     onSaved?.(saved);
     onClose();
   };

@@ -532,7 +532,6 @@ ADMIN_PORTAL_APIS = [
                 "otp_expiry_minutes": 10,
                 "confidence_threshold": 70,
                 "job_timeout_minutes": 15,
-                "admin_notification_mode": "INSTANT",
                 "file_retention_days": 30,
                 "report_retention_months": 12,
                 "timezone": "Asia/Kolkata"
@@ -555,7 +554,6 @@ ADMIN_PORTAL_APIS = [
             "otp_expiry_minutes": 10,
             "confidence_threshold": 75,
             "job_timeout_minutes": 20,
-            "admin_notification_mode": "DAILY_SUMMARY",
             "file_retention_days": 30,
             "report_retention_months": 12,
             "timezone": "Asia/Kolkata"

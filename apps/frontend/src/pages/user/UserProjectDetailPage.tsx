@@ -31,6 +31,9 @@ export const UserProjectDetailPage: React.FC = () => {
 
   const policy = getEffectivePolicy(currentUser.domain, currentUser.overrides);
   const canCreate = policy.canCreateChecklist && !policy.blocked;
+  const checklistCountForCap = checklists.filter((c) => c.projectId === projectId).length;
+  const atChecklistCap =
+    policy.maxChecklistsPerProject !== -1 && checklistCountForCap >= policy.maxChecklistsPerProject;
 
   const project = projects.find(
     (p) => p.id === projectId && (p.scope === 'STANDARD' || (p.scope === 'DOMAIN' && p.domain === currentUser.domain))
@@ -53,6 +56,7 @@ export const UserProjectDetailPage: React.FC = () => {
   }
 
   const canManageProjectChecklists = canCreate && project.scope === 'DOMAIN' && project.domain === currentUser.domain;
+  const canCreateChecklist = canManageProjectChecklists && !atChecklistCap;
 
   const projectChecklists = checklists.filter(
     (c) =>
@@ -83,7 +87,17 @@ export const UserProjectDetailPage: React.FC = () => {
           {tab === 'checklists' && (
             <div className="flex items-center gap-2">
               {canManageProjectChecklists && (
-                <button type="button" className={cls.btnSecondary} onClick={() => setEditing('new')}>
+                <button
+                  type="button"
+                  className={cls.btnSecondary}
+                  disabled={atChecklistCap}
+                  title={
+                    atChecklistCap
+                      ? `Checklist limit reached (${policy.maxChecklistsPerProject} max per project)`
+                      : undefined
+                  }
+                  onClick={() => setEditing('new')}
+                >
                   <Plus className="h-4 w-4" /> New checklist
                 </button>
               )}
@@ -120,7 +134,7 @@ export const UserProjectDetailPage: React.FC = () => {
                   title="No checklists in this project yet"
                   description="Create a checklist with check items to start running QC on drawings."
                   action={
-                    canManageProjectChecklists ? (
+                    canCreateChecklist ? (
                       <button type="button" className={cls.btnPrimary} onClick={() => setEditing('new')}>
                         <Plus className="h-4 w-4" /> New checklist
                       </button>

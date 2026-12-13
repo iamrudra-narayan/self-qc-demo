@@ -7,10 +7,10 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { DateRangeFilter, DEFAULT_DATE_FILTER, matchesDateFilter } from '../../components/ui/DateRangeFilter';
 import { cls } from '../../components/ui/styles';
-import { formatDate, formatDateTime, percent } from '../../lib/format';
+import { formatDateTime, formatTime, humanize, percent } from '../../lib/format';
 
 export const AdminDashboard: React.FC = () => {
-  const { users, qcRuns, domains, platformSettings, currentUser } = useApp();
+  const { users, qcRuns, platformSettings, currentUser, auditLogs } = useApp();
   const [dateFilter, setDateFilter] = useState(DEFAULT_DATE_FILTER);
 
   const pending = users.filter((u) => u.status === 'PENDING_EMAIL' || u.status === 'PENDING_APPROVAL');
@@ -30,22 +30,26 @@ export const AdminDashboard: React.FC = () => {
     [users, dateFilter]
   );
 
+  const recentActivity = useMemo(
+    () =>
+      auditLogs
+        .filter((l) => matchesDateFilter(l.createdAt, dateFilter))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 8),
+    [auditLogs, dateFilter]
+  );
+
   const completed = scopedRuns.filter((r) => r.status === 'COMPLETED');
   const failed = scopedRuns.filter((r) => r.status === 'FAILED');
   const checks = completed.reduce((sum, r) => sum + r.summary.total, 0);
   const flagged = completed.reduce((sum, r) => sum + r.summary.flagged, 0);
-
-  const domainRows = domains
-    .filter((d) => d.domain !== '*')
-    .sort((a, b) => b.userCount - a.userCount)
-    .slice(0, 6);
 
   return (
     <div>
       <PageHeader
         breadcrumb="Overview"
         title="Dashboard"
-        description={`Signed in as ${currentUser.email}. Review recent sign-ups, QC activity and domain health.`}
+        description={`Signed in as ${currentUser.email}. Review recent sign-ups, QC activity and audit events.`}
         actions={<DateRangeFilter value={dateFilter} onChange={setDateFilter} />}
       />
 
@@ -140,24 +144,27 @@ export const AdminDashboard: React.FC = () => {
 
           <section className={cls.card}>
             <div className={cls.cardHead}>
-              <h2 className={cls.cardTitle}>Domain health</h2>
-              <Link to="/admin/settings" className="text-[13px] font-medium text-accent hover:underline">
-                Manage
+              <h2 className={cls.cardTitle}>Recent activities</h2>
+              <Link to="/admin/audit-logs" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
+                Audit log <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-            <ul className="divide-y divide-line">
-              {domainRows.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate font-mono text-[12px] text-ink">{d.domain}</div>
-                    <div className="text-[11px] text-ink-3">
-                      {d.userCount} users · {d.runsThisMonth} runs · {formatDate(d.lastActivityAt)}
+            {recentActivity.length === 0 ? (
+              <EmptyState title="No activity in this range" description="Sign-ins, approvals, policy changes and runs appear here." />
+            ) : (
+              <ul className="divide-y divide-line">
+                {recentActivity.map((l) => (
+                  <li key={l.id} className="px-5 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-[13px] font-medium text-ink">{humanize(l.action)}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-ink-4">{formatTime(l.createdAt)}</span>
                     </div>
-                  </div>
-                  <StatusPill value={d.status ?? 'ALLOWED'} label={d.status === 'BLOCKED' ? 'Blocked' : 'Allowed'} />
-                </li>
-              ))}
-            </ul>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-ink-3">{l.actorEmail}</div>
+                    <div className="mt-0.5 truncate text-[12px] text-ink-3">{l.newValue || l.entityId}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       </div>

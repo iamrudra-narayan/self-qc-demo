@@ -19,6 +19,8 @@ export const UserProjectsPage: React.FC = () => {
 
   const standard = projects.filter((p) => p.scope === 'STANDARD');
   const domainProjects = projects.filter((p) => p.scope === 'DOMAIN' && p.domain === currentUser.domain);
+  const atProjectCap = policy.maxProjects !== -1 && domainProjects.length >= policy.maxProjects;
+  const canCreateProject = canCreate && !atProjectCap;
 
   const [editing, setEditing] = useState<Project | 'new' | null>(null);
   const [toDelete, setToDelete] = useState<Project | null>(null);
@@ -42,7 +44,7 @@ export const UserProjectsPage: React.FC = () => {
   const submitProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return setError('Enter a project name.');
-    saveProject({
+    const saved = saveProject({
       ...(editing && editing !== 'new' ? { id: editing.id } : {}),
       name: name.trim(),
       description: description.trim() || `Domain project for ${currentUser.domain}`,
@@ -51,7 +53,7 @@ export const UserProjectsPage: React.FC = () => {
       createdBy: editing && editing !== 'new' ? editing.createdBy : currentUser.id,
       createdByEmail: editing && editing !== 'new' ? editing.createdByEmail : currentUser.email,
     });
-    setEditing(null);
+    if (saved) setEditing(null);
   };
 
   const countChecklists = (projectId: string) =>
@@ -75,8 +77,14 @@ export const UserProjectsPage: React.FC = () => {
           <button
             type="button"
             className={cls.btnPrimary}
-            disabled={!canCreate}
-            title={canCreate ? undefined : 'Project & checklist creation is turned off for your account'}
+            disabled={!canCreateProject}
+            title={
+              !canCreate
+                ? 'Project & checklist creation is turned off for your account'
+                : atProjectCap
+                  ? `Project limit reached (${policy.maxProjects} max)`
+                  : undefined
+            }
             onClick={() => setEditing('new')}
           >
             <Plus className="h-4 w-4" /> New project
@@ -89,6 +97,15 @@ export const UserProjectsPage: React.FC = () => {
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
           <span>
             Creating custom projects and checklists is turned off for {currentUser.domain}. You can still open any standard or shared project to run QC checks.
+          </span>
+        </div>
+      )}
+      {canCreate && atProjectCap && (
+        <div className="mb-6 flex items-start gap-2.5 rounded-md border border-line bg-white px-4 py-3 text-[13px] text-ink-2">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
+          <span>
+            Domain project limit reached for {currentUser.domain} ({domainProjects.length}/
+            {policy.maxProjects}). Contact an admin to raise the cap.
           </span>
         </div>
       )}
@@ -111,7 +128,7 @@ export const UserProjectsPage: React.FC = () => {
           onEdit={canCreate ? (p) => setEditing(p) : undefined}
           onDelete={canCreate ? setToDelete : undefined}
           emptyAction={
-            canCreate ? (
+            canCreateProject ? (
               <button type="button" className={cls.btnPrimary} onClick={() => setEditing('new')}>
                 <Plus className="h-4 w-4" /> Create your first project
               </button>

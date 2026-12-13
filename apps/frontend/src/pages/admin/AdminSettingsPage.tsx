@@ -30,7 +30,10 @@ type FieldKey =
   | 'monthlyLimit'
   | 'maxFilesPerRun'
   | 'maxFileSizeMb'
-  | 'maxUsers';
+  | 'maxUsers'
+  | 'maxProjects'
+  | 'maxChecklistsPerProject'
+  | 'maxItemsPerChecklist';
 
 type Kind = 'status' | 'bool' | 'mode' | 'number';
 
@@ -43,10 +46,48 @@ interface FieldSpec {
   min?: number;
 }
 
+const UNLIMITED_SENTINEL_KEYS: FieldKey[] = [
+  'maxUsers',
+  'maxProjects',
+  'maxChecklistsPerProject',
+  'maxItemsPerChecklist',
+];
+
+const UNLIMITED_CUSTOM_DEFAULTS: Partial<Record<FieldKey, string>> = {
+  maxUsers: '10',
+  maxProjects: '10',
+  maxChecklistsPerProject: '10',
+  maxItemsPerChecklist: '50',
+};
+
+const UNLIMITED_MESSAGES: Partial<Record<FieldKey, string>> = {
+  maxUsers: 'No limit on accounts for this domain',
+  maxProjects: 'No limit on domain projects',
+  maxChecklistsPerProject: 'No limit on checklists per project',
+  maxItemsPerChecklist: 'No limit on items per checklist',
+};
+
 const FIELDS: FieldSpec[] = [
   { key: 'status', label: 'Domain access', kind: 'status', hint: '' },
   { key: 'checklistCreationEnabled', label: 'Checklist creation', kind: 'bool', hint: '' },
   { key: 'maxUsers', label: 'Max users allowed', kind: 'number', unit: 'users', min: 0, hint: '' },
+  { key: 'maxProjects', label: 'Max projects', kind: 'number', unit: 'projects', min: 0, hint: '' },
+  {
+    key: 'maxChecklistsPerProject',
+    label: 'Max checklists / project',
+    kind: 'number',
+    unit: 'checklists',
+    min: 0,
+    hint: '',
+  },
+  {
+    key: 'maxItemsPerChecklist',
+    label: 'Max items / checklist',
+    kind: 'number',
+    unit: 'items',
+    min: 0,
+    hint: '',
+  },
   { key: 'runMode', label: 'Run limits', kind: 'mode', hint: '' },
   { key: 'dailyLimit', label: 'Per day', kind: 'number', unit: 'runs', min: 0, hint: '' },
   { key: 'weeklyLimit', label: 'Per week', kind: 'number', unit: 'runs', min: 0, hint: '' },
@@ -65,9 +106,11 @@ const formatValue = (spec: FieldSpec, value: string | number | boolean | null | 
   if (spec.kind === 'status') return value === 'BLOCKED' ? 'Blocked' : 'Allowed';
   if (spec.kind === 'bool') return value ? 'Yes' : 'No';
   if (spec.kind === 'mode') return value === 'UNLIMITED' ? 'Unlimited' : 'Limited';
-  if (spec.key === 'maxUsers' && Number(value) === -1) return 'Unlimited';
+  if (UNLIMITED_SENTINEL_KEYS.includes(spec.key) && Number(value) === -1) return 'Unlimited';
   return `${value ?? '—'} ${spec.unit ?? ''}`.trim();
 };
+
+const formatCap = (value: unknown) => (Number(value) === -1 ? '∞' : String(value ?? '—'));
 
 const blankDomain = (): DomainSetting => ({
   id: '',
@@ -81,6 +124,9 @@ const blankDomain = (): DomainSetting => ({
   maxFilesPerRun: null,
   maxFileSizeMb: null,
   maxUsers: null,
+  maxProjects: null,
+  maxChecklistsPerProject: null,
+  maxItemsPerChecklist: null,
   createdFrom: 'ADMIN',
   userCount: 0,
   runsThisMonth: 0,
@@ -138,7 +184,7 @@ const DomainForm: React.FC<DomainFormProps> = ({ formId, source, standard, isSta
 
     FIELDS.forEach((f) => {
       if (f.kind !== 'number' || (!isStandard && inherit[f.key])) return;
-      if (f.key === 'maxUsers' && String(raw.maxUsers) === '-1') return;
+      if (UNLIMITED_SENTINEL_KEYS.includes(f.key) && String(raw[f.key]) === '-1') return;
       const n = Number(raw[f.key]);
       if (raw[f.key] === '' || !Number.isFinite(n) || n < (f.min ?? 0)) {
         next[f.key] = `Min ${f.min ?? 0}`;
@@ -230,7 +276,17 @@ const DomainForm: React.FC<DomainFormProps> = ({ formId, source, standard, isSta
         {renderField('maxUsers')}
       </div>
 
-      {/* Group 3: Runs */}
+      {/* Group 3: Projects & checklists */}
+      <div className="rounded-lg border border-line bg-canvas/30 p-3.5">
+        <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Projects & checklists</div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {renderField('maxProjects')}
+          {renderField('maxChecklistsPerProject')}
+          {renderField('maxItemsPerChecklist')}
+        </div>
+      </div>
+
+      {/* Group 4: Runs */}
       <div className="rounded-lg border border-line bg-canvas/30 p-3.5">
         <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Runs</div>
         <div className="space-y-3">
@@ -245,7 +301,7 @@ const DomainForm: React.FC<DomainFormProps> = ({ formId, source, standard, isSta
         </div>
       </div>
 
-      {/* Group 4: Files */}
+      {/* Group 5: Files */}
       <div className="rounded-lg border border-line bg-canvas/30 p-3.5">
         <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Files</div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -295,14 +351,15 @@ const PolicyRow: React.FC<PolicyRowProps> = ({ spec, value, inherit, showInherit
         </select>
       );
     }
-    if (spec.key === 'maxUsers') {
+    if (UNLIMITED_SENTINEL_KEYS.includes(spec.key)) {
       const isUnlimited = String(value) === '-1';
+      const customDefault = UNLIMITED_CUSTOM_DEFAULTS[spec.key] ?? '10';
       return (
         <div className="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)]">
           <select
-            aria-label="User limit mode"
+            aria-label={`${spec.label} mode`}
             value={isUnlimited ? 'UNLIMITED' : 'CUSTOM'}
-            onChange={(e) => onValue(e.target.value === 'UNLIMITED' ? '-1' : '10')}
+            onChange={(e) => onValue(e.target.value === 'UNLIMITED' ? '-1' : customDefault)}
             className={cls.select}
           >
             <option value="CUSTOM">Custom</option>
@@ -310,7 +367,7 @@ const PolicyRow: React.FC<PolicyRowProps> = ({ spec, value, inherit, showInherit
           </select>
           {isUnlimited ? (
             <div className="flex h-9 items-center rounded-md border border-line bg-white px-3 text-[13px] text-ink-3">
-              No limit on accounts for this domain
+              {UNLIMITED_MESSAGES[spec.key] ?? 'No limit'}
             </div>
           ) : (
             <div className="relative">
@@ -321,10 +378,12 @@ const PolicyRow: React.FC<PolicyRowProps> = ({ spec, value, inherit, showInherit
                 inputMode="numeric"
                 value={String(value)}
                 onChange={(e) => onValue(e.target.value)}
-                placeholder="e.g. 25"
-                className={`${cls.input} pr-14 font-mono tabular-nums`}
+                placeholder={`e.g. ${customDefault}`}
+                className={`${cls.input} pr-16 font-mono tabular-nums`}
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-ink-4">users</span>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-ink-4">
+                {spec.unit}
+              </span>
             </div>
           )}
         </div>
@@ -381,7 +440,7 @@ const PolicyRow: React.FC<PolicyRowProps> = ({ spec, value, inherit, showInherit
 /* ------------------------------------------------------------------ */
 
 const DomainsTab: React.FC = () => {
-  const { domains, resetDomainToStandard, deleteDomain } = useApp();
+  const { domains, projects, resetDomainToStandard, deleteDomain } = useApp();
   const std = domains.find((d) => d.domain === '*')!;
   const rows = domains.filter((d) => d.domain !== '*').sort((a, b) => a.domain.localeCompare(b.domain));
   const [page, setPage] = useState(1);
@@ -424,6 +483,7 @@ const DomainsTab: React.FC = () => {
                 <th className={cls.th}>Run limits</th>
                 <th className={cls.th}>Checklists</th>
                 <th className={cls.th}>Users</th>
+                <th className={cls.th}>Workspace</th>
                 <th className={cls.th}>Runs (month)</th>
                 <th className={cls.th}>Last activity</th>
                 <th className={`${cls.th} text-right`}>Actions</th>
@@ -433,6 +493,9 @@ const DomainsTab: React.FC = () => {
               {paged.map((r) => {
                 const unlimited = eff(r, 'runMode') === 'UNLIMITED';
                 const status = String(eff(r, 'status'));
+                const projectCount = projects.filter(
+                  (p) => p.scope === 'DOMAIN' && p.domain?.toLowerCase() === r.domain.toLowerCase()
+                ).length;
                 return (
                   <tr key={r.id} className="hover:bg-canvas/50">
                     <td className={cls.td}>
@@ -465,8 +528,17 @@ const DomainsTab: React.FC = () => {
                       {r.userCount}
                       <span className="text-ink-4">
                         {' '}
-                        / {Number(eff(r, 'maxUsers')) === -1 ? '∞' : eff(r, 'maxUsers')}
+                        / {formatCap(eff(r, 'maxUsers'))}
                       </span>
+                    </td>
+                    <td className={`${cls.td} font-mono text-[11px] tabular-nums text-ink-2`}>
+                      <div>
+                        Proj {projectCount}/{formatCap(eff(r, 'maxProjects'))}
+                      </div>
+                      <div className="text-ink-4">
+                        CL/{formatCap(eff(r, 'maxChecklistsPerProject'))} · Itm/
+                        {formatCap(eff(r, 'maxItemsPerChecklist'))}
+                      </div>
                     </td>
                     <td className={`${cls.td} font-mono tabular-nums`}>{r.runsThisMonth}</td>
                     <td className={`${cls.td} whitespace-nowrap text-ink-3`}>{formatDate(r.lastActivityAt)}</td>
@@ -772,44 +844,6 @@ const PlatformTab: React.FC = () => {
             <h2 className={cls.cardTitle}>Quality checks</h2>
           </div>
           <div className="grid gap-5 p-5 sm:grid-cols-2">{renderNumeric(QUALITY_FIELDS)}</div>
-        </section>
-
-        <section className={cls.card}>
-          <div className={cls.cardHead}>
-            <h2 className={cls.cardTitle}>Admin notifications</h2>
-          </div>
-          <fieldset className="space-y-3 p-5">
-            <legend className="sr-only">Notification mode for new verified sign-ups</legend>
-            {(
-              [
-                { value: 'INSTANT', title: 'Instant alerts', text: 'Email admins as soon as a user verifies their work email.' },
-                { value: 'DAILY_SUMMARY', title: 'Daily summary', text: 'One digest per day at 09:00 in the platform time zone.' },
-              ] as const
-            ).map((opt) => {
-              const selected = form.adminNotificationMode === opt.value;
-              return (
-                <label
-                  key={opt.value}
-                  className={`flex cursor-pointer items-start gap-3 rounded-md border p-4 transition ${
-                    selected ? 'border-accent bg-accent-soft/40' : 'border-line hover:border-line-strong'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="notify-mode"
-                    value={opt.value}
-                    checked={selected}
-                    onChange={() => setForm((prev) => ({ ...prev, adminNotificationMode: opt.value }))}
-                    className="mt-1 h-4 w-4 accent-accent"
-                  />
-                  <span>
-                    <span className="block text-[13px] font-medium text-ink">{opt.title}</span>
-                    <span className="mt-0.5 block text-[12px] leading-5 text-ink-3">{opt.text}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
         </section>
 
         <section className={cls.card}>
