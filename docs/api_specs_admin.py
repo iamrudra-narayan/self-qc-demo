@@ -85,35 +85,39 @@ ADMIN_PORTAL_APIS = [
     },
     {
         "module": "Dashboard",
-        "name": "Get Domain Health Overview",
+        "name": "Get Recent Activities",
         "method": "GET",
-        "path": "/api/v1/admin/dashboard/domain-health",
+        "path": "/api/v1/admin/dashboard/recent-activities",
         "auth": "Bearer (SUPER_ADMIN)",
-        "params": "Query: limit (default=6)",
+        "params": "Query: date_preset, from_date, to_date, limit (default=8)",
         "request": "None",
         "response": ok_list(
-            "Domain health fetched successfully.",
+            "Recent activities fetched successfully.",
             [
                 {
-                    "id": "dom_technosoft",
-                    "domain": "technosoft.com",
-                    "status": "ALLOWED",
-                    "user_count": 8,
-                    "runs_this_month": 142,
-                    "last_activity_at": "2026-12-10T11:30:00Z"
+                    "id": "log_1",
+                    "actor_email": "admin@technosoft.com",
+                    "actor_role": "SUPER_ADMIN",
+                    "action": "DOMAIN_UPDATED",
+                    "entity": "domain_settings",
+                    "entity_id": "abc.com",
+                    "new_value": "status:BLOCKED",
+                    "created_at": "2026-12-11T11:25:00Z"
                 },
                 {
-                    "id": "dom_abc",
-                    "domain": "abc.com",
-                    "status": "ALLOWED",
-                    "user_count": 5,
-                    "runs_this_month": 48,
-                    "last_activity_at": "2026-12-10T10:15:00Z"
+                    "id": "log_2",
+                    "actor_email": "ananya.sharma@abc.com",
+                    "actor_role": "USER",
+                    "action": "QC_RUN_COMPLETED",
+                    "entity": "qc_runs",
+                    "entity_id": "run_789",
+                    "new_value": "COMPLETED",
+                    "created_at": "2026-12-11T10:05:00Z"
                 }
             ]
         ),
         "errors": "401 Unauthorized\n403 Super Admin required",
-        "notes": "Excludes Standard '*' row. Sorted by user_count DESC."
+        "notes": "Date-scoped audit feed for the Admin Dashboard Recent activities panel (newest first). Full history remains on GET /api/v1/admin/audit-logs."
     },
 
     # Module B: Users & Access (4 APIs - CSV export handled on FE)
@@ -189,7 +193,10 @@ ADMIN_PORTAL_APIS = [
                     "weekly_limit": 50,
                     "monthly_limit": 150,
                     "max_files_per_run": 10,
-                    "can_create_checklist": True
+                    "can_create_checklist": True,
+                    "max_projects": 20,
+                    "max_checklists_per_project": 15,
+                    "max_items_per_checklist": 100
                 }
             }
         ),
@@ -253,7 +260,10 @@ ADMIN_PORTAL_APIS = [
                     "weekly_limit": 50,
                     "monthly_limit": 150,
                     "max_files_per_run": 12,
-                    "can_create_checklist": True
+                    "can_create_checklist": True,
+                    "max_projects": 20,
+                    "max_checklists_per_project": 15,
+                    "max_items_per_checklist": 100
                 }
             }
         ),
@@ -285,6 +295,9 @@ ADMIN_PORTAL_APIS = [
                     "max_files_per_run": 10,
                     "max_file_size_mb": 50,
                     "max_users": 25,
+                    "max_projects": 20,
+                    "max_checklists_per_project": 15,
+                    "max_items_per_checklist": 100,
                     "has_overrides": True,
                     "is_new": False,
                     "user_count": 5,
@@ -315,6 +328,9 @@ ADMIN_PORTAL_APIS = [
             "max_files_per_run": 10,
             "max_file_size_mb": 50,
             "max_users": 25,
+            "max_projects": 20,
+            "max_checklists_per_project": 15,
+            "max_items_per_checklist": 100,
             "notes": "Enterprise prospect"
         }),
         "response": ok_obj(
@@ -332,7 +348,7 @@ ADMIN_PORTAL_APIS = [
             status=201
         ),
         "errors": "409 Domain already configured\n422 Invalid domain format or negative limits",
-        "notes": "Any field passed as null inherits Standard (*). max_users=-1 means unlimited users. Logs DOMAIN_CREATED."
+        "notes": "Any field passed as null inherits Standard (*). max_users=-1 means unlimited users. max_projects / max_checklists_per_project / max_items_per_checklist use the same -1=unlimited contract. Logs DOMAIN_CREATED."
     },
     {
         "module": "Domains & Settings",
@@ -351,6 +367,9 @@ ADMIN_PORTAL_APIS = [
             "max_files_per_run": None,
             "max_file_size_mb": None,
             "max_users": None,
+            "max_projects": None,
+            "max_checklists_per_project": None,
+            "max_items_per_checklist": None,
             "notes": "Blocked by admin"
         }),
         "response": ok_obj(
@@ -420,6 +439,9 @@ ADMIN_PORTAL_APIS = [
                 "max_files_per_run": 5,
                 "max_file_size_mb": 25,
                 "max_users": 10,
+                "max_projects": 10,
+                "max_checklists_per_project": 10,
+                "max_items_per_checklist": 50,
                 "updated_at": "2026-12-10T09:00:00Z"
             }
         ),
@@ -442,7 +464,10 @@ ADMIN_PORTAL_APIS = [
             "monthly_limit": 100,
             "max_files_per_run": 5,
             "max_file_size_mb": 25,
-            "max_users": 10
+            "max_users": 10,
+            "max_projects": 10,
+            "max_checklists_per_project": 10,
+            "max_items_per_checklist": 50
         }),
         "response": ok_obj(
             "Standard configuration saved successfully.",
@@ -532,13 +557,12 @@ ADMIN_PORTAL_APIS = [
                 "otp_expiry_minutes": 10,
                 "confidence_threshold": 70,
                 "job_timeout_minutes": 15,
-                "file_retention_days": 30,
-                "report_retention_months": 12,
+                "report_retention_days": 30,
                 "timezone": "Asia/Kolkata"
             }
         ),
         "errors": "401 Unauthorized\n403 Super Admin required",
-        "notes": "Singleton row in system_settings table."
+        "notes": "Singleton row in platform_settings. Uploaded PDFs are not retained; report_retention_days controls generated QC report retention (default 30)."
     },
     {
         "module": "Domains & Settings",
@@ -554,8 +578,7 @@ ADMIN_PORTAL_APIS = [
             "otp_expiry_minutes": 10,
             "confidence_threshold": 75,
             "job_timeout_minutes": 20,
-            "file_retention_days": 30,
-            "report_retention_months": 12,
+            "report_retention_days": 30,
             "timezone": "Asia/Kolkata"
         }),
         "response": ok_obj(
