@@ -102,7 +102,7 @@ interface AppContextValue {
 
   saveChecklist: (
     checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }
-  ) => boolean;
+  ) => Checklist | null;
   togglePublishChecklist: (id: string) => void;
   deleteChecklist: (id: string) => void;
 
@@ -660,7 +660,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const saveChecklist = (
     checklist: Omit<Checklist, 'id' | 'version' | 'createdAt' | 'updatedAt'> & { id?: string }
-  ): boolean => {
+  ): Checklist | null => {
     if (checklist.scope === 'DOMAIN' && checklist.domain) {
       const policy = getEffectivePolicy(checklist.domain);
       if (policy.maxItemsPerChecklist !== -1 && checklist.items.length > policy.maxItemsPerChecklist) {
@@ -668,7 +668,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'error',
           `Item limit exceeded for ${checklist.domain} (${policy.maxItemsPerChecklist} max per checklist).`
         );
-        return false;
+        return null;
       }
       if (!checklist.id && policy.maxChecklistsPerProject !== -1) {
         const count = checklists.filter((c) => c.projectId === checklist.projectId).length;
@@ -677,34 +677,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             'error',
             `Checklist limit reached for this project (${policy.maxChecklistsPerProject} max).`
           );
-          return false;
+          return null;
         }
       }
     }
 
     if (checklist.id) {
-      setChecklists((prev) =>
-        prev.map((c) =>
-          c.id === checklist.id
-            ? { ...c, ...checklist, version: c.version + 1, updatedAt: new Date().toISOString() }
-            : c
-        )
-      );
-      addAuditLog('CHECKLIST_UPDATED', 'checklists', checklist.name, undefined, `items:${checklist.items.length}`);
-      notify('success', `Updated checklist "${checklist.name}" (new version created).`);
-    } else {
-      const created: Checklist = {
+      const updated: Checklist = {
         ...checklist,
-        id: `cl_${Date.now()}`,
-        version: 1,
-        createdAt: new Date().toISOString(),
+        id: checklist.id,
+        version: (checklists.find((c) => c.id === checklist.id)?.version ?? 0) + 1,
+        createdAt: checklists.find((c) => c.id === checklist.id)?.createdAt ?? new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      setChecklists((prev) => [created, ...prev]);
-      addAuditLog('CHECKLIST_CREATED', 'checklists', created.name, undefined, `scope:${created.scope}`);
-      notify('success', `Created checklist "${created.name}".`);
+      setChecklists((prev) => prev.map((c) => (c.id === checklist.id ? { ...c, ...updated } : c)));
+      addAuditLog('CHECKLIST_UPDATED', 'checklists', checklist.name, undefined, `items:${checklist.items.length}`);
+      notify('success', `Updated checklist "${checklist.name}" (new version created).`);
+      return updated;
     }
-    return true;
+
+    const created: Checklist = {
+      ...checklist,
+      id: `cl_${Date.now()}`,
+      version: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setChecklists((prev) => [created, ...prev]);
+    addAuditLog('CHECKLIST_CREATED', 'checklists', created.name, undefined, `scope:${created.scope}`);
+    notify('success', `Created checklist "${created.name}".`);
+    return created;
   };
 
   const togglePublishChecklist = (id: string) => {

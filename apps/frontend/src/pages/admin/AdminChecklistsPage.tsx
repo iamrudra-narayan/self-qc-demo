@@ -10,7 +10,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Pagination } from '../../components/ui/Pagination';
-import { ChecklistBuilderModal } from '../../components/ChecklistBuilderModal';
+import { ChecklistBuilderModal, ChecklistMetaModal } from '../../components/ChecklistBuilderModal';
 import { cls } from '../../components/ui/styles';
 import { formatDate, formatMb } from '../../lib/format';
 import type { Checklist, ChecklistScope, Project, SamplePdfFile } from '../../types';
@@ -165,7 +165,8 @@ const ProjectsChecklistsTab: React.FC<{ projectCount: number }> = () => {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id ?? '');
   const [projectModal, setProjectModal] = useState<Project | 'new' | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
-  const [editingChecklist, setEditingChecklist] = useState<Checklist | 'new' | null>(null);
+  const [checklistMeta, setChecklistMeta] = useState<Checklist | 'new' | null>(null);
+  const [checklistItems, setChecklistItems] = useState<Checklist | null>(null);
   const [checklistToDelete, setChecklistToDelete] = useState<Checklist | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -299,7 +300,7 @@ const ProjectsChecklistsTab: React.FC<{ projectCount: number }> = () => {
                 <h2 className="mt-0.5 text-[15px] font-semibold text-ink">{activeProject.name}</h2>
                 <p className="mt-0.5 text-[12px] text-ink-3">{activeProject.description}</p>
               </div>
-              <button type="button" className={cls.btnPrimary} onClick={() => setEditingChecklist('new')}>
+              <button type="button" className={cls.btnPrimary} onClick={() => setChecklistMeta('new')}>
                 <Plus className="h-4 w-4" /> New checklist
               </button>
             </div>
@@ -307,9 +308,9 @@ const ProjectsChecklistsTab: React.FC<{ projectCount: number }> = () => {
             {projectChecklists.length === 0 ? (
               <EmptyState
                 title="No checklists in this project"
-                description="Add a checklist and define its check items."
+                description="Create a checklist first, then manage its check items separately."
                 action={
-                  <button type="button" className={cls.btnPrimary} onClick={() => setEditingChecklist('new')}>
+                  <button type="button" className={cls.btnPrimary} onClick={() => setChecklistMeta('new')}>
                     <Plus className="h-4 w-4" /> New checklist
                   </button>
                 }
@@ -343,10 +344,17 @@ const ProjectsChecklistsTab: React.FC<{ projectCount: number }> = () => {
                         <td className={`${cls.td} sticky right-0 z-10 whitespace-nowrap border-l border-line bg-white text-right group-hover:bg-canvas/50`}>
                           <button
                             type="button"
-                            onClick={() => setEditingChecklist(c)}
+                            onClick={() => setChecklistMeta(c)}
+                            className="mr-3 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink"
+                          >
+                            <Pencil className="h-3.5 w-3.5" /> Edit details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChecklistItems(c)}
                             className="mr-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline"
                           >
-                            <Pencil className="h-3.5 w-3.5" /> Edit checks
+                            Manage checks
                           </button>
                           <button
                             type="button"
@@ -389,14 +397,26 @@ const ProjectsChecklistsTab: React.FC<{ projectCount: number }> = () => {
       />
 
       {activeProject && (
-        <ChecklistBuilderModal
-          open={editingChecklist !== null}
-          onClose={() => setEditingChecklist(null)}
-          initial={editingChecklist === 'new' ? null : editingChecklist}
-          projectId={activeProject.id}
-          projectName={activeProject.name}
-          mode="ADMIN"
-        />
+        <>
+          <ChecklistMetaModal
+            open={checklistMeta !== null}
+            onClose={() => setChecklistMeta(null)}
+            initial={checklistMeta === 'new' ? null : checklistMeta}
+            projectId={activeProject.id}
+            projectName={activeProject.name}
+            mode="ADMIN"
+            onManageChecks={(created) => setChecklistItems(created)}
+          />
+          {checklistItems && (
+            <ChecklistBuilderModal
+              open
+              onClose={() => setChecklistItems(null)}
+              checklist={checklists.find((c) => c.id === checklistItems.id) ?? checklistItems}
+              projectName={activeProject.name}
+              mode="ADMIN"
+            />
+          )}
+        </>
       )}
 
       <ConfirmModal

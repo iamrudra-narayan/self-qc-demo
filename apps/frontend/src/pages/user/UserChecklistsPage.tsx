@@ -6,7 +6,7 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { SlideOver } from '../../components/ui/SlideOver';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { CheckItemCard, ChecklistBuilderModal } from '../../components/ChecklistBuilderModal';
+import { CheckItemCard, ChecklistBuilderModal, ChecklistMetaModal } from '../../components/ChecklistBuilderModal';
 import { cls } from '../../components/ui/styles';
 import { formatDate } from '../../lib/format';
 import type { Checklist } from '../../types';
@@ -20,8 +20,14 @@ export const UserChecklistsPage: React.FC = () => {
   const domainLists = checklists.filter((c) => c.scope === 'DOMAIN' && c.domain === currentUser.domain);
 
   const [viewing, setViewing] = useState<Checklist | null>(null);
-  const [editing, setEditing] = useState<Checklist | 'new' | null>(null);
+  const [checklistMeta, setChecklistMeta] = useState<Checklist | 'new' | null>(null);
+  const [checklistItems, setChecklistItems] = useState<Checklist | null>(null);
   const [toDelete, setToDelete] = useState<Checklist | null>(null);
+
+  const defaultDomainProjectId =
+    projects.find((p) => p.scope === 'DOMAIN' && p.domain === currentUser.domain)?.id ??
+    projects[0]?.id ??
+    '';
 
   return (
     <div>
@@ -35,7 +41,7 @@ export const UserChecklistsPage: React.FC = () => {
             className={cls.btnPrimary}
             disabled={!canCreate}
             title={canCreate ? undefined : 'Checklist creation is turned off for your account'}
-            onClick={() => setEditing('new')}
+            onClick={() => setChecklistMeta('new')}
           >
             <Plus className="h-4 w-4" /> New checklist
           </button>
@@ -65,11 +71,12 @@ export const UserChecklistsPage: React.FC = () => {
           description={`Shared within ${currentUser.domain}.`}
           lists={domainLists}
           onView={setViewing}
-          onEdit={canCreate ? (c) => setEditing(c) : undefined}
+          onEditDetails={canCreate ? (c) => setChecklistMeta(c) : undefined}
+          onManageChecks={canCreate ? (c) => setChecklistItems(c) : undefined}
           onDelete={setToDelete}
           emptyAction={
             canCreate ? (
-              <button type="button" className={cls.btnPrimary} onClick={() => setEditing('new')}>
+              <button type="button" className={cls.btnPrimary} onClick={() => setChecklistMeta('new')}>
                 Create the first one
               </button>
             ) : undefined
@@ -87,18 +94,25 @@ export const UserChecklistsPage: React.FC = () => {
         {viewing && <ChecklistDetail checklist={viewing} />}
       </SlideOver>
 
-      <ChecklistBuilderModal
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        initial={editing === 'new' ? null : editing}
+      <ChecklistMetaModal
+        open={checklistMeta !== null}
+        onClose={() => setChecklistMeta(null)}
+        initial={checklistMeta === 'new' ? null : checklistMeta}
         projectId={
-          (editing && editing !== 'new' ? editing.projectId : undefined) ??
-          projects.find((p) => p.scope === 'DOMAIN' && p.domain === currentUser.domain)?.id ??
-          projects[0]?.id ??
-          ''
+          (checklistMeta && checklistMeta !== 'new' ? checklistMeta.projectId : undefined) ??
+          defaultDomainProjectId
         }
         mode="USER"
+        onManageChecks={(created) => setChecklistItems(created)}
       />
+      {checklistItems && (
+        <ChecklistBuilderModal
+          open
+          onClose={() => setChecklistItems(null)}
+          checklist={checklists.find((c) => c.id === checklistItems.id) ?? checklistItems}
+          mode="USER"
+        />
+      )}
 
       <ConfirmModal
         open={toDelete !== null}
@@ -121,12 +135,22 @@ interface ChecklistGroupProps {
   description: string;
   lists: Checklist[];
   onView: (c: Checklist) => void;
-  onEdit?: (c: Checklist) => void;
+  onEditDetails?: (c: Checklist) => void;
+  onManageChecks?: (c: Checklist) => void;
   onDelete?: (c: Checklist) => void;
   emptyAction?: React.ReactNode;
 }
 
-const ChecklistGroup: React.FC<ChecklistGroupProps> = ({ title, description, lists, onView, onEdit, onDelete, emptyAction }) => (
+const ChecklistGroup: React.FC<ChecklistGroupProps> = ({
+  title,
+  description,
+  lists,
+  onView,
+  onEditDetails,
+  onManageChecks,
+  onDelete,
+  emptyAction,
+}) => (
   <section>
     <div className="mb-3">
       <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
@@ -166,13 +190,22 @@ const ChecklistGroup: React.FC<ChecklistGroupProps> = ({ title, description, lis
                 View checks
               </button>
               <div className="flex items-center gap-3">
-                {onEdit && (
+                {onEditDetails && (
                   <button
                     type="button"
-                    onClick={() => onEdit(c)}
+                    onClick={() => onEditDetails(c)}
                     className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-3 hover:text-ink"
                   >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
+                    <Pencil className="h-3.5 w-3.5" /> Details
+                  </button>
+                )}
+                {onManageChecks && (
+                  <button
+                    type="button"
+                    onClick={() => onManageChecks(c)}
+                    className="text-[12px] font-medium text-accent hover:underline"
+                  >
+                    Manage checks
                   </button>
                 )}
                 {onDelete && (

@@ -7,7 +7,7 @@ import { Tabs } from '../../components/ui/Tabs';
 import { SlideOver } from '../../components/ui/SlideOver';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { CheckItemCard, ChecklistBuilderModal } from '../../components/ChecklistBuilderModal';
+import { CheckItemCard, ChecklistBuilderModal, ChecklistMetaModal } from '../../components/ChecklistBuilderModal';
 import { RunQcPage } from './RunQcPage';
 import { UserHistoryPage } from './UserHistoryPage';
 import { cls } from '../../components/ui/styles';
@@ -26,7 +26,8 @@ export const UserProjectDetailPage: React.FC = () => {
     initialTab === 'run' || initialTab === 'history' ? initialTab : 'checklists'
   );
   const [viewing, setViewing] = useState<Checklist | null>(null);
-  const [editing, setEditing] = useState<Checklist | 'new' | null>(null);
+  const [checklistMeta, setChecklistMeta] = useState<Checklist | 'new' | null>(null);
+  const [checklistItems, setChecklistItems] = useState<Checklist | null>(null);
   const [toDelete, setToDelete] = useState<Checklist | null>(null);
 
   const policy = getEffectivePolicy(currentUser.domain, currentUser.overrides);
@@ -96,7 +97,7 @@ export const UserProjectDetailPage: React.FC = () => {
                       ? `Checklist limit reached (${policy.maxChecklistsPerProject} max per project)`
                       : undefined
                   }
-                  onClick={() => setEditing('new')}
+                  onClick={() => setChecklistMeta('new')}
                 >
                   <Plus className="h-4 w-4" /> New checklist
                 </button>
@@ -132,10 +133,10 @@ export const UserProjectDetailPage: React.FC = () => {
               <div className={cls.card}>
                 <EmptyState
                   title="No checklists in this project yet"
-                  description="Create a checklist with check items to start running QC on drawings."
+                  description="Create a checklist first, then add check items with Manage checks."
                   action={
                     canCreateChecklist ? (
-                      <button type="button" className={cls.btnPrimary} onClick={() => setEditing('new')}>
+                      <button type="button" className={cls.btnPrimary} onClick={() => setChecklistMeta('new')}>
                         <Plus className="h-4 w-4" /> New checklist
                       </button>
                     ) : undefined
@@ -173,10 +174,17 @@ export const UserProjectDetailPage: React.FC = () => {
                             <>
                               <button
                                 type="button"
-                                onClick={() => setEditing(c)}
+                                onClick={() => setChecklistMeta(c)}
                                 className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-3 hover:text-ink"
                               >
-                                <Pencil className="h-3.5 w-3.5" /> Edit
+                                <Pencil className="h-3.5 w-3.5" /> Details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setChecklistItems(c)}
+                                className="text-[12px] font-medium text-accent hover:underline"
+                              >
+                                Manage checks
                               </button>
                               <button
                                 type="button"
@@ -224,14 +232,24 @@ export const UserProjectDetailPage: React.FC = () => {
         )}
       </SlideOver>
 
-      <ChecklistBuilderModal
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        initial={editing === 'new' ? null : editing}
+      <ChecklistMetaModal
+        open={checklistMeta !== null}
+        onClose={() => setChecklistMeta(null)}
+        initial={checklistMeta === 'new' ? null : checklistMeta}
         projectId={project.id}
         projectName={project.name}
         mode="USER"
+        onManageChecks={(created) => setChecklistItems(created)}
       />
+      {checklistItems && (
+        <ChecklistBuilderModal
+          open
+          onClose={() => setChecklistItems(null)}
+          checklist={checklists.find((c) => c.id === checklistItems.id) ?? checklistItems}
+          projectName={project.name}
+          mode="USER"
+        />
+      )}
 
       <ConfirmModal
         open={toDelete !== null}

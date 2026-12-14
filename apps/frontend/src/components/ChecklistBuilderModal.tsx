@@ -171,14 +171,171 @@ export const CheckItemCard: React.FC<{ item: ChecklistItem; onEdit?: () => void 
 );
 
 /* ------------------------------------------------------------------ */
-/* Main Checklist Builder Modal (Master-Detail, zero long scroll)      */
+/* Checklist details only (create / edit meta — no check items)        */
+/* ------------------------------------------------------------------ */
+
+interface ChecklistMetaModalProps {
+  open: boolean;
+  onClose: () => void;
+  initial: Checklist | null;
+  projectId: string;
+  projectName?: string;
+  mode: 'ADMIN' | 'USER';
+  onSaved?: (checklist: Checklist) => void;
+  /** After create, open the check-items editor for this checklist. */
+  onManageChecks?: (checklist: Checklist) => void;
+}
+
+export const ChecklistMetaModal: React.FC<ChecklistMetaModalProps> = ({
+  open,
+  onClose,
+  initial,
+  projectId,
+  projectName,
+  mode,
+  onSaved,
+  onManageChecks,
+}) => {
+  const { projects, currentUser, saveChecklist } = useApp();
+  const parentProject = projects.find((p) => p.id === (initial?.projectId ?? projectId));
+  const inheritedScope = parentProject?.scope ?? (mode === 'USER' ? 'DOMAIN' : 'STANDARD');
+  const inheritedDomain =
+    inheritedScope === 'DOMAIN' ? parentProject?.domain ?? currentUser.domain : undefined;
+
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [status, setStatus] = useState<ChecklistStatus>('DRAFT');
+  const [error, setError] = useState<string | null>(null);
+  const [pendingManage, setPendingManage] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(initial?.name ?? '');
+    setDescription(initial?.description ?? '');
+    setStatus(initial?.status ?? (mode === 'USER' ? 'PUBLISHED' : 'DRAFT'));
+    setError(null);
+    setPendingManage(false);
+  }, [open, initial?.id, mode]);
+
+  const submit = (manageAfter: boolean) => {
+    if (!name.trim()) return setError('Enter a checklist name.');
+    setError(null);
+    const saved = saveChecklist({
+      ...(initial ? { id: initial.id } : {}),
+      projectId: initial?.projectId ?? projectId,
+      name: name.trim(),
+      description:
+        description.trim() ||
+        `${inheritedScope === 'STANDARD' ? 'Standard' : 'Domain'} checklist`,
+      scope: inheritedScope,
+      domain: inheritedDomain,
+      createdBy: initial?.createdBy ?? currentUser.id,
+      createdByEmail: initial?.createdByEmail ?? currentUser.email,
+      status: mode === 'USER' ? 'PUBLISHED' : status,
+      items: initial?.items ?? [],
+    });
+    if (!saved) return;
+    onSaved?.(saved);
+    onClose();
+    if (manageAfter && !initial) onManageChecks?.(saved);
+  };
+
+  const isNew = !initial;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="md"
+      title={initial ? `Edit checklist details` : mode === 'USER' ? 'New domain checklist' : 'New checklist'}
+      description={
+        projectName
+          ? `Project: ${projectName}. Check items are managed separately after the checklist exists.`
+          : 'Create the checklist shell first. Add check items in a separate step.'
+      }
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <p className="text-[12px] text-fail">{error}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={cls.btnSecondary} onClick={onClose}>
+              Cancel
+            </button>
+            {isNew && onManageChecks && (
+              <button
+                type="button"
+                className={cls.btnSecondary}
+                disabled={pendingManage}
+                onClick={() => {
+                  setPendingManage(true);
+                  submit(true);
+                }}
+              >
+                Create & manage checks
+              </button>
+            )}
+            <button
+              type="button"
+              className={cls.btnPrimary}
+              onClick={() => submit(false)}
+            >
+              {initial ? 'Save details' : 'Create checklist'}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Checklist name" htmlFor="cl-meta-name">
+          <input
+            id="cl-meta-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Mechanical Drawing QC (ISO 128)"
+            className={cls.input}
+          />
+        </Field>
+        <Field label="Description" htmlFor="cl-meta-desc">
+          <textarea
+            id="cl-meta-desc"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Short summary of when to use this checklist"
+            className={cls.textarea}
+          />
+        </Field>
+        {mode === 'ADMIN' && (
+          <Field label="Status" htmlFor="cl-meta-status">
+            <select
+              id="cl-meta-status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as ChecklistStatus)}
+              className={cls.select}
+            >
+              <option value="DRAFT">Draft</option>
+              <option value="PUBLISHED">Published</option>
+            </select>
+          </Field>
+        )}
+        <div className="rounded-md border border-dashed border-line-strong bg-canvas/40 px-3.5 py-3 text-[12px] leading-5 text-ink-3">
+          <span className="font-medium text-ink-2">Check items</span> are not part of this step.
+          After create, use <span className="font-medium text-ink-2">Manage checks</span> on the
+          checklist row to add or edit items.
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/* Check items editor (existing checklist only)                        */
 /* ------------------------------------------------------------------ */
 
 interface ChecklistBuilderModalProps {
   open: boolean;
   onClose: () => void;
-  initial: Checklist | null;
-  projectId: string;
+  /** Existing checklist whose items are being managed. */
+  checklist: Checklist;
   projectName?: string;
   mode: 'ADMIN' | 'USER';
 }
@@ -186,71 +343,99 @@ interface ChecklistBuilderModalProps {
 export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
   open,
   onClose,
-  initial,
-  projectId,
+  checklist,
   projectName,
   mode,
 }) => {
-  const { projects, currentUser, saveChecklist, getEffectivePolicy } = useApp();
-  const targetProjectId = initial?.projectId ?? projectId;
-  const parentProject = projects.find((p) => p.id === targetProjectId);
-  const inheritedScope = parentProject?.scope ?? (mode === 'USER' ? 'DOMAIN' : 'STANDARD');
-  const inheritedDomain =
-    inheritedScope === 'DOMAIN' ? parentProject?.domain ?? currentUser.domain : undefined;
-  const workspacePolicy = inheritedDomain
-    ? getEffectivePolicy(inheritedDomain, currentUser.overrides)
-    : null;
+  const { currentUser, saveChecklist, getEffectivePolicy, checklists } = useApp();
+  const live = checklists.find((c) => c.id === checklist.id) ?? checklist;
+  const workspacePolicy =
+    live.scope === 'DOMAIN' && live.domain
+      ? getEffectivePolicy(live.domain, currentUser.overrides)
+      : null;
   const maxItems = workspacePolicy?.maxItemsPerChecklist ?? -1;
 
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [status, setStatus] = useState<ChecklistStatus>('PUBLISHED');
   const [checks, setChecks] = useState<DraftCheck[]>([]);
   const atItemCap = maxItems !== -1 && checks.length >= maxItems;
-
-  // Active check being created or edited in the right pane
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [form, setForm] = useState<DraftCheck>(emptyCheck());
   const [checkError, setCheckError] = useState<string | null>(null);
-  const [metaError, setMetaError] = useState<string | null>(null);
+
+  const toDraft = (items: typeof live.items): DraftCheck[] =>
+    [...items]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((i) => ({
+        key: i.id,
+        id: i.id,
+        section: i.section,
+        title: i.title,
+        severity: i.severity || 'major',
+        expected: i.expected || i.description || '',
+        cadFetchers: i.cadFetchers ?? [],
+      }));
 
   useEffect(() => {
     if (!open) return;
-    if (initial) {
-      setName(initial.name);
-      setDescription(initial.description);
-      setStatus(initial.status);
-      const mapped: DraftCheck[] = [...initial.items]
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((i) => ({
-          key: i.id,
-          id: i.id,
-          section: i.section,
-          title: i.title,
-          severity: i.severity || 'major',
-          expected: i.expected || i.description || '',
-          cadFetchers: i.cadFetchers ?? [],
-        }));
-      setChecks(mapped);
-      if (mapped.length > 0) {
-        setActiveKey(mapped[0].key);
-        setForm(mapped[0]);
-      } else {
-        setActiveKey(null);
-        setForm(emptyCheck());
-      }
+    const mapped = toDraft(live.items);
+    setChecks(mapped);
+    if (mapped.length > 0) {
+      setActiveKey(mapped[0].key);
+      setForm(mapped[0]);
     } else {
-      setName('');
-      setDescription('');
-      setStatus('PUBLISHED');
-      setChecks([]);
       setActiveKey(null);
       setForm(emptyCheck());
     }
     setCheckError(null);
-    setMetaError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial?.id]);
+  }, [open, live.id]);
+
+  const persistItems = (next: DraftCheck[], selectKey?: string | null) => {
+    if (maxItems !== -1 && next.length > maxItems) {
+      setCheckError(`This domain allows at most ${maxItems} items per checklist.`);
+      return false;
+    }
+    const saved = saveChecklist({
+      id: live.id,
+      projectId: live.projectId,
+      name: live.name,
+      description: live.description,
+      scope: live.scope,
+      domain: live.domain,
+      createdBy: live.createdBy,
+      createdByEmail: live.createdByEmail,
+      status: mode === 'USER' ? 'PUBLISHED' : live.status,
+      items: next.map((c, idx) => ({
+        id: c.id ?? `ci_${Date.now()}_${idx}`,
+        section: c.section,
+        title: c.title,
+        severity: c.severity,
+        expected: c.expected,
+        cadFetchers: c.cadFetchers,
+        description: c.expected,
+        sortOrder: idx + 1,
+      })),
+    });
+    if (!saved) return false;
+    const mapped = toDraft(saved.items);
+    setChecks(mapped);
+    if (selectKey === null) {
+      setActiveKey(null);
+      setForm(emptyCheck());
+    } else if (selectKey) {
+      const found = mapped.find((c) => c.id === selectKey || c.key === selectKey);
+      if (found) {
+        setActiveKey(found.key);
+        setForm(found);
+      }
+    } else if (mapped.length > 0) {
+      setActiveKey(mapped[mapped.length - 1].key);
+      setForm(mapped[mapped.length - 1]);
+    } else {
+      setActiveKey(null);
+      setForm(emptyCheck());
+    }
+    return true;
+  };
 
   const startNewCheck = () => {
     if (atItemCap) {
@@ -280,68 +465,25 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
 
     const cleaned: DraftCheck = {
       ...form,
+      id: form.id ?? `ci_${Date.now()}`,
+      key: form.id ?? form.key,
       section: form.section.trim(),
       title: form.title.trim(),
       severity: form.severity.trim(),
       expected: form.expected.trim(),
     };
 
-    if (activeKey) {
-      setChecks((prev) => prev.map((c) => (c.key === activeKey ? cleaned : c)));
-      setForm(cleaned);
-    } else {
-      setChecks((prev) => [...prev, cleaned]);
-      setActiveKey(cleaned.key);
-      setForm(cleaned);
-    }
+    const next = activeKey
+      ? checks.map((c) => (c.key === activeKey ? { ...cleaned, key: cleaned.id ?? cleaned.key } : c))
+      : [...checks, { ...cleaned, key: cleaned.id ?? cleaned.key }];
+
+    persistItems(next, cleaned.id ?? cleaned.key);
   };
 
   const deleteCheck = (key: string) => {
-    setChecks((prev) => {
-      const next = prev.filter((c) => c.key !== key);
-      if (activeKey === key) {
-        if (next.length > 0) {
-          setActiveKey(next[0].key);
-          setForm({ ...next[0] });
-        } else {
-          setActiveKey(null);
-          setForm(emptyCheck());
-        }
-      }
-      return next;
-    });
-  };
-
-  const handleSaveChecklist = () => {
-    if (!name.trim()) return setMetaError('Give the checklist a name.');
-    if (checks.length === 0) return setMetaError('Add at least one check before saving.');
-    if (maxItems !== -1 && checks.length > maxItems) {
-      return setMetaError(`This domain allows at most ${maxItems} items per checklist.`);
-    }
-    setMetaError(null);
-
-    const ok = saveChecklist({
-      ...(initial ? { id: initial.id } : {}),
-      projectId: targetProjectId,
-      name: name.trim(),
-      description: description.trim() || `${inheritedScope === 'STANDARD' ? 'Standard' : 'Domain'} checklist`,
-      scope: inheritedScope,
-      domain: inheritedDomain,
-      createdBy: initial?.createdBy ?? currentUser.id,
-      createdByEmail: initial?.createdByEmail ?? currentUser.email,
-      status: mode === 'USER' ? 'PUBLISHED' : status,
-      items: checks.map((c, idx) => ({
-        id: c.id ?? `ci_${Date.now()}_${idx}`,
-        section: c.section,
-        title: c.title,
-        severity: c.severity,
-        expected: c.expected,
-        cadFetchers: c.cadFetchers,
-        description: c.expected,
-        sortOrder: idx + 1,
-      })),
-    });
-    if (ok) onClose();
+    const next = checks.filter((c) => c.key !== key);
+    const fallback = next[0]?.key ?? null;
+    persistItems(next, fallback);
   };
 
   return (
@@ -349,68 +491,33 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
       open={open}
       onClose={onClose}
       size="2xl"
-      title={initial ? `Edit ${initial.name}` : mode === 'USER' ? 'New domain checklist' : 'New checklist'}
+      title="Manage check items"
       description={
-        initial
-          ? `Saving creates v${initial.version + 1}. Past runs keep the version they used.`
-          : projectName
-          ? `Project: ${projectName} — configure checklist details, then add or edit checks side by side.`
-          : 'Configure checklist details, then add or edit checks side by side.'
+        projectName
+          ? `${live.name} · ${projectName} · v${live.version} — each Save / Delete updates this checklist immediately.`
+          : `${live.name} · v${live.version} — each Save / Delete updates this checklist immediately.`
       }
       footer={
-        <div className="flex w-full items-center justify-between gap-3">
-          <div className="text-[12px] text-fail">{metaError}</div>
-          <div className="flex items-center gap-2">
-            <button type="button" className={cls.btnSecondary} onClick={onClose}>
-              Cancel
-            </button>
-            <button type="button" className={cls.btnPrimary} onClick={handleSaveChecklist}>
-              {initial ? `Save as v${initial.version + 1}` : mode === 'USER' ? 'Publish checklist' : 'Create checklist'}
-            </button>
-          </div>
+        <div className="flex w-full items-center justify-end">
+          <button type="button" className={cls.btnSecondary} onClick={onClose}>
+            Done
+          </button>
         </div>
       }
     >
       <div className="space-y-4">
-        {/* Compact metadata bar (scope & domain inherited from parent Project) */}
-        <div className="grid gap-3 rounded-lg border border-line bg-canvas/50 p-3.5 sm:grid-cols-12">
-          <div className="sm:col-span-5">
-            <Field label="Checklist name" htmlFor="cb-name">
-              <input
-                id="cb-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Mechanical Drawing QC (ISO 128)"
-                className={cls.input}
-              />
-            </Field>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas/50 px-3.5 py-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">Checklist</div>
+            <div className="truncate text-[13px] font-medium text-ink">{live.name}</div>
           </div>
-          <div className={mode === 'ADMIN' ? 'sm:col-span-5' : 'sm:col-span-7'}>
-            <Field label="Description" htmlFor="cb-desc">
-              <input
-                id="cb-desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short summary of when to use this checklist"
-                className={cls.input}
-              />
-            </Field>
+          <div className="text-[12px] text-ink-3">
+            {checks.length} item{checks.length === 1 ? '' : 's'}
+            {maxItems !== -1 ? ` · max ${maxItems}` : ''}
           </div>
-          {mode === 'ADMIN' && (
-            <div className="sm:col-span-2">
-              <Field label="Status" htmlFor="cb-status">
-                <select id="cb-status" value={status} onChange={(e) => setStatus(e.target.value as ChecklistStatus)} className={cls.select}>
-                  <option value="PUBLISHED">Published</option>
-                  <option value="DRAFT">Draft</option>
-                </select>
-              </Field>
-            </div>
-          )}
         </div>
 
-        {/* Master-Detail split pane for Checks CRUD */}
         <div className="grid gap-4 lg:grid-cols-[310px_minmax(0,1fr)]">
-          {/* Left pane: compact check list */}
           <div className="flex h-[430px] flex-col rounded-lg border border-line bg-white">
             <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
               <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-3">
@@ -430,7 +537,7 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
             <div className="scroll-thin flex-1 divide-y divide-line overflow-y-auto">
               {checks.length === 0 ? (
                 <div className="px-4 py-10 text-center text-[12px] text-ink-3">
-                  No checks yet. Fill the form on the right and click <strong className="text-ink-2">Add to checklist</strong>.
+                  No check items yet. Fill the form on the right and click Save check.
                 </div>
               ) : (
                 checks.map((c, idx) => {
@@ -457,18 +564,6 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
                           </span>
                         </div>
                         <div className="mt-1 line-clamp-2 text-[12px] font-medium leading-4 text-ink">{c.title}</div>
-                        {c.cadFetchers.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {c.cadFetchers.slice(0, 2).map((f) => (
-                              <span key={f} className="rounded-full border border-line bg-white px-1.5 py-px text-[10px] text-ink-3">
-                                {f}
-                              </span>
-                            ))}
-                            {c.cadFetchers.length > 2 && (
-                              <span className="text-[10px] text-ink-4">+{c.cadFetchers.length - 2}</span>
-                            )}
-                          </div>
-                        )}
                       </div>
                       <button
                         type="button"
@@ -488,7 +583,6 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
             </div>
           </div>
 
-          {/* Right pane: 5-field check editor */}
           <div className="flex h-[430px] flex-col rounded-lg border border-line bg-white">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <span className="text-[13px] font-semibold text-ink">
@@ -571,10 +665,10 @@ export const ChecklistBuilderModal: React.FC<ChecklistBuilderModalProps> = ({
                   <Trash2 className="h-3.5 w-3.5" /> Delete check
                 </button>
               ) : (
-                <span className="text-[12px] text-ink-4">Fill the 5 fields and add to the list.</span>
+                <span className="text-[12px] text-ink-4">New item saves directly to this checklist.</span>
               )}
               <button type="button" onClick={saveCurrentCheck} className={cls.btnPrimary}>
-                {activeKey ? 'Update check' : 'Add to checklist'}
+                Save check
               </button>
             </div>
           </div>

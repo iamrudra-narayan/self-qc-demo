@@ -748,25 +748,15 @@ ADMIN_PORTAL_APIS = [
     },
     {
         "module": "Projects & Checklists",
-        "name": "Create Checklist with Items",
+        "name": "Create Checklist",
         "method": "POST",
         "path": "/api/v1/admin/projects/{project_id}/checklists",
         "auth": "Bearer (SUPER_ADMIN)",
         "params": "Path: project_id",
         "request": j({
             "name": "Sheet Metal PDF Checklist",
-            "description": "Flat pattern & bend table checks.",
-            "status": "PUBLISHED",
-            "items": [
-                {
-                    "section": "Bend Details",
-                    "title": "Bend radius & angle table present",
-                    "severity": "major",
-                    "expected": "PASS if all bends list direction, angle, and radius.",
-                    "cad_fetchers": ["Bend table", "Sheets"],
-                    "sort_order": 1
-                }
-            ]
+            "description": "Flat pattern and bend table checks.",
+            "status": "DRAFT"
         }),
         "response": ok_obj(
             "Checklist created successfully.",
@@ -775,50 +765,110 @@ ADMIN_PORTAL_APIS = [
                 "project_id": "proj_std_sheet",
                 "name": "Sheet Metal PDF Checklist",
                 "version": 1,
-                "status": "PUBLISHED",
-                "items_count": 1,
+                "status": "DRAFT",
+                "items_count": 0,
                 "created_at": "2026-12-11T11:55:00Z"
             },
             status=201
         ),
-        "errors": "404 Project not found\n422 At least 1 check item required",
-        "notes": "Inherits scope & domain from parent project. Inserts checklist + checklist_items atomically. Logs CHECKLIST_CREATED."
+        "errors": "404 Project not found\n422 Validation error",
+        "notes": "Creates checklist shell only (no items). Inherits scope and domain from parent project. Add items via Check Item APIs. Logs CHECKLIST_CREATED."
     },
     {
         "module": "Projects & Checklists",
-        "name": "Update Checklist & Items",
+        "name": "Update Checklist Details",
         "method": "PUT",
         "path": "/api/v1/admin/checklists/{checklist_id}",
         "auth": "Bearer (SUPER_ADMIN)",
         "params": "Path: checklist_id",
         "request": j({
             "name": "Standard Mechanical CAD Drawing QC (ISO 128)",
-            "description": "Updated checks.",
-            "status": "PUBLISHED",
-            "items": [
-                {
-                    "id": "ci_101",
-                    "section": "Title Block",
-                    "title": "Verify title block present on every sheet.",
-                    "severity": "major",
-                    "expected": "PASS if PART NO and REV populated.",
-                    "cad_fetchers": ["Title block", "Sheets"],
-                    "sort_order": 1
-                }
-            ]
+            "description": "Updated summary.",
+            "status": "PUBLISHED"
         }),
         "response": ok_obj(
-            "Checklist updated successfully (new version created).",
+            "Checklist details updated successfully.",
             {
                 "id": "cl_std_1",
                 "version": 3,
                 "status": "PUBLISHED",
-                "items_count": 1,
+                "items_count": 8,
                 "updated_at": "2026-12-11T12:00:00Z"
             }
         ),
-        "errors": "404 Checklist not found\n422 At least 1 check item required",
-        "notes": "Auto-increments version by +1. Past QC runs retain snapshot of their original checklist version. Logs CHECKLIST_UPDATED."
+        "errors": "404 Checklist not found\n422 Validation error",
+        "notes": "Updates name/description/status only. Does not replace check items. Version increments by +1. Logs CHECKLIST_UPDATED."
+    },
+    {
+        "module": "Projects & Checklists",
+        "name": "Create Check Item",
+        "method": "POST",
+        "path": "/api/v1/admin/checklists/{checklist_id}/items",
+        "auth": "Bearer (SUPER_ADMIN)",
+        "params": "Path: checklist_id",
+        "request": j({
+            "section": "Title Block",
+            "title": "Verify title block present on every sheet.",
+            "severity": "major",
+            "expected": "PASS if PART NO and REV populated.",
+            "cad_fetchers": ["Title block", "Sheets"],
+            "sort_order": 1
+        }),
+        "response": ok_obj(
+            "Check item created successfully.",
+            {
+                "id": "ci_01J...",
+                "checklist_id": "cl_std_1",
+                "section": "Title Block",
+                "title": "Verify title block present on every sheet.",
+                "severity": "major",
+                "sort_order": 1,
+                "checklist_version": 4
+            },
+            status=201
+        ),
+        "errors": "404 Checklist not found\n422 Validation error\n403 Item limit exceeded (max_items_per_checklist)",
+        "notes": "Appends one item under the checklist. Bumps parent checklist version. Logs CHECK_ITEM_CREATED."
+    },
+    {
+        "module": "Projects & Checklists",
+        "name": "Update Check Item",
+        "method": "PUT",
+        "path": "/api/v1/admin/checklists/{checklist_id}/items/{item_id}",
+        "auth": "Bearer (SUPER_ADMIN)",
+        "params": "Path: checklist_id, item_id",
+        "request": j({
+            "section": "Title Block",
+            "title": "Verify title block present on every sheet.",
+            "severity": "critical",
+            "expected": "PASS if PART NO and REV populated.",
+            "cad_fetchers": ["Title block", "Sheets"],
+            "sort_order": 1
+        }),
+        "response": ok_obj(
+            "Check item updated successfully.",
+            {
+                "id": "ci_101",
+                "checklist_id": "cl_std_1",
+                "severity": "critical",
+                "checklist_version": 5,
+                "updated_at": "2026-12-11T12:02:00Z"
+            }
+        ),
+        "errors": "404 Checklist or item not found\n422 Validation error",
+        "notes": "Updates a single item. Bumps parent checklist version. Logs CHECK_ITEM_UPDATED."
+    },
+    {
+        "module": "Projects & Checklists",
+        "name": "Delete Check Item",
+        "method": "DELETE",
+        "path": "/api/v1/admin/checklists/{checklist_id}/items/{item_id}",
+        "auth": "Bearer (SUPER_ADMIN)",
+        "params": "Path: checklist_id, item_id",
+        "request": "None",
+        "response": ok_msg("Check item deleted successfully."),
+        "errors": "404 Checklist or item not found",
+        "notes": "Removes one item. Bumps parent checklist version. Past QC runs keep item snapshots. Logs CHECK_ITEM_DELETED."
     },
     {
         "module": "Projects & Checklists",
